@@ -24,7 +24,7 @@ jobs:
       # The program includes the compiled page.
       - run: npm run bundle
       - run: cargo clippy --locked --workspace --all-targets
-      - run: cargo test --locked --workspace
+      - run: cargo test --locked --workspace --no-fail-fast
       - run: choco install nsis -y --no-progress
       - run: npm run build
         env:

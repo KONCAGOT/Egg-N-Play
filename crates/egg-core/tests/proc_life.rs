@@ -16,7 +16,7 @@ fn server(obeys: bool, late: bool) {
     eprintln!("\tat sin.Nivel\n[x/WARN]: ojo\n\tat otra.Linea");
     let ready = move || { say("<Pedro> Done (1.0s)! For help"); sleep(MS(400)); say("Done (3,219s)! For help, type \"help\""); say("Ana_1 joined the game"); say("<Luis> Beto joined the game"); };
     if !late { std::thread::spawn(ready); }
-    println!("cwd {}", std::env::current_dir().unwrap().display());
+    println!("cwd {}", std::env::current_dir().unwrap().canonicalize().unwrap().display());
     for c in std::io::stdin().lock().lines().map_while(Result::ok) {
         say(&format!("cmd:{c}"));
         match c.as_str() {
@@ -70,7 +70,7 @@ async fn ready_only_when_it_is_then_a_clean_stop() {
     assert!(s.has("<Pedro> Done"), "a chat message does not count as ready");
     let e = s.until(|e| matches!(e, ProcEvent::Players(_))).await;
     assert!(matches!(e.last(), Some(ProcEvent::Players(p)) if p == &["Ana_1"]));
-    assert!(s.has(&format!("cwd {}", std::env::temp_dir().canonicalize().unwrap().display().to_string().trim_start_matches(r"\\?\").trim_end_matches(['/', '\\']))));
+    assert!(s.has(&format!("cwd {}", std::env::temp_dir().canonicalize().unwrap().display())), "Windows can write the same folder in a short and a long way");
 
     let level = |t: &str| s.p.lines().iter().find(|l| l.text.contains(t)).map(|l| l.level);
     assert_eq!((level("ojo"), level("otra.Linea")), (Some(Level::Warn), Some(Level::Warn)), "a line without a level keeps the one before");
