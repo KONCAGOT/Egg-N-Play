@@ -1,0 +1,5 @@
+blank_issues_enabled: true
+contact_links:
+  - name: My friends can't join
+    url: https://playit.gg/support
+    about: For problems with the tunnel itself. The app's own guide is in docs/play-online.

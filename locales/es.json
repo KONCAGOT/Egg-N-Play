@@ -1,0 +1,1042 @@
+{
+  "name": "Español",
+  "locale": "es-MX",
+  "app": "Egg-N-Play",
+  "propNames": {
+    "motd": "Mensaje de bienvenida",
+    "max-players": "Máximo de jugadores",
+    "difficulty": "Dificultad",
+    "gamemode": "Modo de juego",
+    "hardcore": "Modo extremo",
+    "pvp": "Pelea entre jugadores",
+    "level-seed": "Semilla del mundo",
+    "online-mode": "Verificar cuentas de Minecraft",
+    "white-list": "Solo jugadores invitados",
+    "allow-flight": "Permitir volar",
+    "spawn-protection": "Zona protegida del inicio",
+    "enable-command-block": "Bloques de comandos",
+    "view-distance": "Distancia de visión",
+    "simulation-distance": "Distancia de simulación",
+    "server-ip": "Dirección IP",
+    "server-port": "Puerto",
+    "level-name": "Mundo activo"
+  },
+  "errors": {
+    "unexpected": [
+      "Algo salió mal.",
+      "Ocurrió un problema que la app no esperaba.",
+      "Intenta de nuevo. Si se repite, cierra y abre la app."
+    ],
+    "cancelled": [
+      "Se canceló.",
+      "Tú detuviste esta tarea.",
+      "No quedó nada a medias. Puedes volver a empezar cuando quieras."
+    ],
+    "diskFull": [
+      "No hay espacio en el disco.",
+      "El disco donde está tu granja se llenó.",
+      "Libera espacio, por ejemplo borrando respaldos viejos, e intenta otra vez."
+    ],
+    "fileBusy": [
+      "No se pudo usar un archivo.",
+      "Otro programa lo tiene abierto, o Windows no da permiso.",
+      "Cierra el Explorador o el programa que lo use y vuelve a intentar."
+    ],
+    "noInternet": [
+      "No se pudo conectar con {host}.",
+      "No hay internet, o ese sitio está caído por ahora.",
+      "Revisa tu conexión y dale a Reintentar."
+    ],
+    "serverAnswer": [
+      "{host} respondió con un error ({status}).",
+      "El problema está en ese sitio, no en tu PC.",
+      "Espera unos minutos y vuelve a intentar."
+    ],
+    "notFound": [
+      "{host} ya no tiene ese archivo.",
+      "Pudo cambiar de lugar o ser retirado.",
+      "Elige otra versión."
+    ],
+    "badAnswer": [
+      "La respuesta de {host} no se entiende.",
+      "El sitio cambió o tu red bloqueó la página, algo común en redes públicas.",
+      "Prueba con otra red o inténtalo más tarde."
+    ],
+    "badChecksum": [
+      "El archivo {file} llegó dañado.",
+      "Lo descargado no coincide con el original, así que no se usó.",
+      "Vuelve a intentar la descarga."
+    ],
+    "badZip": [
+      "No se pudo abrir {file}.",
+      "El archivo está dañado o no es del tipo esperado.",
+      "Usa otra copia del archivo."
+    ],
+    "versionGone": [
+      "La versión {version} ya no está disponible.",
+      "El sitio oficial dejó de ofrecerla.",
+      "Elige otra versión de la lista."
+    ],
+    "noServerJar": [
+      "Minecraft {version} no tiene servidor.",
+      "Mojang no publicó uno para esa versión.",
+      "Elige otra versión."
+    ],
+    "javaMissing": [
+      "No se encontró Java {major} para descargar.",
+      "Eclipse Temurin no lo ofrece para Windows por ahora.",
+      "Prueba con otra versión de Minecraft o inténtalo más tarde."
+    ],
+    "installerFailed": [
+      "El instalador de la versión {build} no terminó.",
+      "Suele pasar cuando falla una de las descargas que hace por su cuenta.",
+      "Revisa tu internet y reintenta. Si sigue igual, elige otra versión."
+    ],
+    "firstRunFailed": [
+      "Minecraft {version} no pudo preparar sus ajustes.",
+      "El servidor se cerró antes de crear su configuración.",
+      "Reintenta. Si se repite, elige otra versión."
+    ],
+    "serverGone": [
+      "Ese servidor ya no está en la granja.",
+      "Se borró o se movió su carpeta.",
+      "Vuelve a la granja para ver los que quedan."
+    ],
+    "busy": [
+      "{name} está ocupado.",
+      "Hay otra tarea en curso con este servidor.",
+      "Espera a que termine e intenta otra vez."
+    ],
+    "stopFirst": [
+      "{name} está encendido.",
+      "Este cambio puede dañar el mundo si se hace con el servidor en marcha.",
+      "Detén el servidor y vuelve a intentar."
+    ],
+    "mustBeOnline": [
+      "{name} no está en línea.",
+      "Esta acción solo funciona con el servidor encendido.",
+      "Inicia el servidor primero."
+    ],
+    "waitForState": [
+      "{name} está cambiando de estado.",
+      "Se está encendiendo o apagando en este momento.",
+      "Espera unos segundos e intenta de nuevo."
+    ],
+    "saveTimeout": [
+      "{name} no confirmó que guardó el mundo.",
+      "El servidor va muy lento o no responde, así que no se hizo la copia.",
+      "Prueba de nuevo, o detén el servidor antes de respaldar."
+    ],
+    "ramRange": [
+      "Los valores de RAM no son válidos.",
+      "La mínima debe ser menor o igual a la máxima, y la máxima de al menos 512 MB.",
+      "Corrige los números y guarda otra vez."
+    ],
+    "ramTooMuch": [
+      "{max} GB es más RAM de la que tiene tu PC.",
+      "Tu PC tiene {total} GB en total.",
+      "Baja la RAM máxima."
+    ],
+    "badName": [
+      "Ese nombre no sirve.",
+      "Debe tener entre 1 y 48 caracteres.",
+      "Escribe otro nombre."
+    ],
+    "nameTaken": [
+      "Ya tienes un servidor llamado {name}.",
+      "Cada servidor necesita un nombre distinto.",
+      "Escribe otro nombre."
+    ],
+    "eulaNeeded": [
+      "Falta aceptar el EULA de Minecraft.",
+      "Mojang pide aceptar su contrato para usar un servidor.",
+      "Lee el EULA y marca la casilla para continuar."
+    ],
+    "ipFormat": [
+      "{ip} no es una dirección IPv4 válida.",
+      "Una dirección se ve así: 192.168.1.70.",
+      "Corrígela, o elige una de la lista."
+    ],
+    "ipNotMine": [
+      "Tu PC no tiene la dirección {ip}.",
+      "Un servidor solo puede usar direcciones que son de esta PC. La IP pública de tu internet le pertenece al módem, no a tu PC.",
+      "Elige una dirección de la lista. \"Todas las interfaces\" funciona en casi todos los casos."
+    ],
+    "portRange": [
+      "{value} no es un puerto válido.",
+      "Los puertos van del 1 al 65535.",
+      "Usa un número como 25565."
+    ],
+    "portInUse": [
+      "El puerto {port} está ocupado.",
+      "Otro programa de tu PC ya lo usa. Puede ser un servidor abierto fuera de esta app.",
+      "Cierra ese programa o cambia el puerto en Ajustes."
+    ],
+    "portOtherServer": [
+      "{name} ya usa el puerto {port}.",
+      "Dos servidores encendidos no pueden compartir dirección y puerto.",
+      "Cambia el puerto de uno de los dos en Ajustes."
+    ],
+    "numberRange": [
+      "{key}: {value} no se puede usar.",
+      "Debe ser un número entre {min} y {max}.",
+      "Corrige el valor y guarda otra vez."
+    ],
+    "badValue": [
+      "{key}: \"{value}\" no es una opción válida.",
+      "Minecraft no reconoce ese valor.",
+      "Elige una de las opciones de la lista."
+    ],
+    "unsupportedKey": [
+      "Minecraft {version} no usa el ajuste \"{key}\".",
+      "Ese ajuste es de otra versión y no tendría efecto.",
+      "Quítalo y guarda otra vez."
+    ],
+    "jvmRam": [
+      "Quita {arg} de los argumentos.",
+      "La RAM se controla con los deslizadores de esta misma página.",
+      "Borra ese argumento y ajusta la RAM ahí."
+    ],
+    "jvmBad": [
+      "\"{arg}\" no es un argumento de Java válido.",
+      "Los argumentos empiezan con un guion, por ejemplo -XX:+UseZGC.",
+      "Corrígelo o bórralo."
+    ],
+    "filesMissing": [
+      "Falta un archivo del servidor: {file}.",
+      "Alguien lo borró o lo movió, o el antivirus lo apartó.",
+      "Usa \"Cambiar versión\" con la misma versión para instalarlo de nuevo. Tu mundo no se toca."
+    ],
+    "startFailed": [
+      "{name} no pudo encender.",
+      "El servidor se cerró antes de estar listo.",
+      "Mira las causas probables aquí abajo."
+    ],
+    "crashed": [
+      "{name} se cerró solo.",
+      "Tuvo una falla mientras estaba en línea.",
+      "Mira las causas probables aquí abajo."
+    ],
+    "backupGone": [
+      "Ese respaldo ya no existe.",
+      "Se borró o se movió.",
+      "Elige otro de la lista."
+    ],
+    "backupNewer": [
+      "Ese respaldo es de Minecraft {version}, más nuevo que tu servidor.",
+      "Un mundo abierto en una versión nueva se puede dañar en una vieja.",
+      "Cambia primero el servidor a esa versión y luego restaura."
+    ],
+    "restoreLeftover": [
+      "Quedó una restauración sin terminar.",
+      "La copia anterior sigue en: {path}",
+      "Revisa esa carpeta y muévela a otro lugar antes de restaurar."
+    ],
+    "notAWorld": [
+      "{file} no parece un mundo de Minecraft.",
+      "No se encontró el archivo level.dat, que todo mundo tiene.",
+      "Elige la carpeta del mundo o un .zip que la contenga."
+    ],
+    "noModsHere": [
+      "Vanilla no usa mods ni plugins.",
+      "Es Minecraft tal como lo publica Mojang.",
+      "Crea un servidor de Forge, NeoForge, Fabric, Paper o Purpur."
+    ],
+    "notAJar": [
+      "{file} no es un archivo .jar.",
+      "Los mods y plugins siempre terminan en .jar.",
+      "Si descargaste un .zip, descomprímelo primero."
+    ],
+    "noCompatibleMod": [
+      "No hay una versión compatible con Minecraft {version}.",
+      "El mod, o algo que necesita, aún no se publica para tu versión y tipo de servidor.",
+      "Busca una alternativa o espera a que lo actualicen."
+    ],
+    "badPlayerName": [
+      "\"{name}\" no es un nombre de jugador válido.",
+      "Usan de 1 a 16 letras, números o guion bajo, sin espacios.",
+      "Revisa cómo está escrito."
+    ],
+    "noSuchPlayer": [
+      "No existe la cuenta {name}.",
+      "Mojang no tiene ningún jugador con ese nombre.",
+      "Pídele a la persona su nombre exacto."
+    ],
+    "playerNotChanged": [
+      "El servidor no aplicó el cambio para {name}.",
+      "Puede que ese jugador no exista o que el servidor vaya lento.",
+      "Revisa la consola: ahí aparece la respuesta del servidor."
+    ],
+    "alreadyInFarm": [
+      "Esa carpeta ya es parte de tu granja.",
+      "Está dentro de la carpeta de la app.",
+      "Usa \"Duplicar\" si quieres otra copia."
+    ],
+    "notAServer": [
+      "No se encontró un servidor en esa carpeta.",
+      "Falta el archivo .jar del servidor, o el tipo elegido no coincide.",
+      "Elige la carpeta donde está server.jar o run.bat, y revisa el tipo."
+    ],
+    "badFolder": [
+      "No se puede usar esa carpeta.",
+      "Windows no deja escribir ahí.",
+      "Elige otra, por ejemplo dentro de tu carpeta de usuario."
+    ],
+    "firewallFailed": [
+      "No se creó la regla del Firewall.",
+      "Se canceló el permiso de administrador, o Windows lo rechazó.",
+      "Puedes intentarlo otra vez. El servidor sigue funcionando en esta PC."
+    ],
+    "badAddress": [
+      "Esa dirección no es válida.",
+      "Debe verse como survival.joinmc.link o como 1.tcp.ejemplo.com:12345.",
+      "Cópiala completa desde playit.gg y pégala otra vez."
+    ]
+  },
+  "findings": {
+    "portInUse": [
+      "El puerto está ocupado",
+      "Otro programa o servidor usa el mismo puerto. Cámbialo en Ajustes o cierra el otro programa."
+    ],
+    "badIp": [
+      "La dirección IP no es de esta PC",
+      "En Ajustes, elige \"Todas las interfaces\"."
+    ],
+    "wrongJava": [
+      "Java equivocado",
+      "Algo necesita Java {need} y el servidor usa Java {have}. Suele ser un mod hecho para otra versión de Minecraft."
+    ],
+    "badJvmArg": [
+      "Un argumento de Java no sirve",
+      "Borra {arg} en Ajustes, sección Avanzado."
+    ],
+    "outOfMemory": [
+      "Le faltó RAM al servidor",
+      "Sube la RAM máxima en Ajustes, o quita mods y baja la distancia de visión."
+    ],
+    "pcOutOfMemory": [
+      "Tu PC no tiene RAM libre suficiente",
+      "Cierra programas u otros servidores, o baja la RAM máxima de este."
+    ],
+    "eula": [
+      "Falta aceptar el EULA",
+      "El archivo eula.txt cambió. Vuelve a poner eula=true si aceptas el contrato de Mojang."
+    ],
+    "worldLocked": [
+      "El mundo ya está abierto",
+      "Otro servidor o Minecraft lo está usando. Ciérralo y vuelve a iniciar."
+    ],
+    "newerWorld": [
+      "El mundo es de una versión más nueva",
+      "Vuelve a la versión anterior o restaura un respaldo de esta versión."
+    ],
+    "missingMod": [
+      "Falta un mod: {needs}",
+      "{mod} lo necesita para funcionar. Búscalo e instálalo en la pestaña de mods."
+    ],
+    "modDependencyVersion": [
+      "{needs} está en otra versión",
+      "{mod} pide una versión distinta de {needs}. Actualiza los dos."
+    ],
+    "modWrongVersion": [
+      "{mod} no es para esta versión",
+      "Ese mod pide {needs}. Quítalo o descarga el que corresponde a tu servidor."
+    ],
+    "clientOnlyMod": [
+      "Hay un mod que solo va en el juego",
+      "Los mods de gráficos, minimapas o menús se quitan del servidor y se quedan en tu Minecraft."
+    ],
+    "duplicateMod": [
+      "Hay un mod repetido",
+      "Busca dos archivos del mismo mod en la pestaña de mods y deja solo el más nuevo."
+    ],
+    "badPlugin": [
+      "No se pudo cargar {mod}",
+      "Ese plugin está dañado o es para otra versión. Actualízalo o quítalo."
+    ],
+    "badProperties": [
+      "La configuración tiene un valor inválido",
+      "Revisa server.properties en Ajustes, sección Avanzado. Hay una copia anterior con terminación .bak."
+    ],
+    "diskFull": [
+      "El disco está lleno",
+      "Libera espacio y vuelve a iniciar."
+    ],
+    "watchdog": [
+      "El servidor se quedó trabado",
+      "Tardó demasiado en responder. Baja las distancias de chunks o quita mods pesados."
+    ],
+    "suspectedMod": [
+      "El reporte señala a un mod",
+      "Sospechoso: {mod}. Desactívalo y prueba otra vez."
+    ],
+    "wrongJavaUnknown": [
+      "Java equivocado",
+      "Un mod o el servidor necesita otro Java. Quita los mods que agregaste al final."
+    ],
+    "badJvmArgUnknown": [
+      "Un argumento de Java no sirve",
+      "Borra el argumento que agregaste en Ajustes, sección Avanzado."
+    ],
+    "clientOnlyModNamed": [
+      "Hay un mod que solo va en el juego: {mod}",
+      "Los mods de gráficos, minimapas o menús se quitan del servidor y se quedan en tu Minecraft."
+    ]
+  },
+  "typeInfo": {
+    "vanilla": "Minecraft original, sin mods.",
+    "forge": "Para mods. El de más historia.",
+    "neoforge": "Para mods modernos. Nació de Forge.",
+    "fabric": "Para mods. Ligero y rápido.",
+    "paper": "Para plugins. Rinde muy bien con muchos jugadores.",
+    "purpur": "Como Paper, con más opciones para personalizar."
+  },
+  "stages": {
+    "preparing": "Preparando",
+    "downloading": "Descargando",
+    "checkingJava": "Revisando qué Java necesita",
+    "downloadingJava": "Descargando",
+    "extractingJava": "Instalando Java para este servidor",
+    "installerRunning": "Instalando. Puede tardar unos minutos",
+    "firstRun": "Preparando los ajustes de esta versión",
+    "saving": "Guardando",
+    "copying": "Copiando archivos",
+    "zipping": "Guardando el respaldo",
+    "extracting": "Descomprimiendo",
+    "savingWorld": "Guardando el mundo",
+    "restoring": "Restaurando",
+    "copyingWorld": "Copiando el mundo"
+  },
+  "taskNames": {
+    "create": "Crear",
+    "start": "Iniciar",
+    "backup": "Respaldar",
+    "restore": "Restaurar",
+    "importWorld": "Importar mundo",
+    "exportWorld": "Exportar mundo",
+    "resetWorld": "Reiniciar mundo",
+    "installMod": "Instalar",
+    "changeVersion": "Cambiar versión",
+    "duplicate": "Duplicar",
+    "importServer": "Importar servidor"
+  },
+  "state": {
+    "stopped": "Detenido",
+    "starting": "Iniciando",
+    "online": "En línea",
+    "stopping": "Deteniendo",
+    "error": "Error"
+  },
+  "crop": {
+    "stopped": "Semillas en la tierra",
+    "starting": "Está brotando",
+    "stopping": "Guardando la cosecha",
+    "online": "Lista para jugar",
+    "error": "Se marchitó"
+  },
+  "common": {
+    "cancel": "Cancelar",
+    "close": "Cerrar",
+    "save": "Guardar cambios",
+    "saved": "Cambios guardados",
+    "back": "Atrás",
+    "next": "Siguiente",
+    "retry": "Reintentar",
+    "copy": "Copiar",
+    "copied": "Copiado",
+    "add": "Agregar",
+    "remove": "Quitar",
+    "del": "Borrar",
+    "loading": "Cargando…",
+    "choose": "Elegir",
+    "offline": "Sin conexión: esta lista es la última que se guardó.",
+    "discard": "Descartar",
+    "of": "{a} de {b}"
+  },
+  "tray": {
+    "open": "Abrir",
+    "stopAll": "Detener todos",
+    "quit": "Salir",
+    "running": {
+      "one": "{n} servidor encendido",
+      "other": "{n} servidores encendidos"
+    },
+    "hiddenTitle": "La granja sigue en segundo plano",
+    "hiddenBody": "Ábrela o ciérrala desde el huevito junto al reloj."
+  },
+  "notices": {
+    "online": [
+      "{name} está en línea",
+      "Ya pueden entrar a jugar."
+    ],
+    "crashed": [
+      "{name} se cerró solo",
+      "Abre la granja para ver las causas probables."
+    ],
+    "crashedRestarting": [
+      "{name} se cerró solo",
+      "Se volverá a iniciar en unos segundos."
+    ],
+    "backupDone": [
+      "Respaldo listo: {name}",
+      "Se guardó la copia programada."
+    ],
+    "backupFailed": [
+      "No se pudo respaldar {name}",
+      "Abre la granja y prueba con un respaldo manual."
+    ]
+  },
+  "quit": {
+    "title": "Cerrar la granja",
+    "message": {
+      "one": "Hay {n} servidor encendido.",
+      "other": "Hay {n} servidores encendidos."
+    },
+    "detail": "Se guardarán los mundos y se detendrán antes de salir.",
+    "confirm": "Detener y salir",
+    "stuck": "{name} no se cierra",
+    "stuckDetail": "Ya pasó minuto y medio. Puede que siga guardando el mundo. Si lo fuerzas, se pierde lo que no se haya guardado.",
+    "wait": "Seguir esperando",
+    "force": "Forzar cierre",
+    "busy": "Hay una tarea en curso",
+    "busyDetail": "Si sales ahora, se cancela. Tus mundos no se dañan.",
+    "busyConfirm": "Salir de todos modos"
+  },
+  "nav": {
+    "farm": "Granja",
+    "settings": "Configuración",
+    "guide": "Jugar por internet",
+    "about": "Acerca de"
+  },
+  "first": {
+    "title": "Bienvenido a tu granja",
+    "body": "Aquí vas a plantar tus servidores de Minecraft. Primero elige dónde guardarlos: ahí van los mundos, los respaldos y Java.",
+    "label": "Carpeta de la granja",
+    "change": "Elegir otra carpeta",
+    "go": "Usar esta carpeta",
+    "cloud": "Esta carpeta se sincroniza con OneDrive u otra nube. Eso puede dañar los mundos y llenar tu espacio. Elige una que esté solo en tu PC.",
+    "note": "La app crea adentro su propia carpeta llamada \"Egg-N-Play\".",
+    "space": "Espacio libre: {size}",
+    "language": "Idioma"
+  },
+  "home": {
+    "greetMorning": "Buenos días",
+    "greetDay": "Buenas tardes",
+    "greetNight": "Buenas noches",
+    "empty": "Tu parcela está lista",
+    "emptyBody": "Todavía no hay servidores. Planta el primero y en unos minutos podrás entrar a jugar.",
+    "plant": "Plantar servidor",
+    "import": "Traer uno que ya tengo",
+    "ram": "RAM asignada",
+    "players": "{n} de {max} jugadores",
+    "manage": "Administrar",
+    "emptyPlot": "Parcela libre",
+    "servers": {
+      "one": "{n} servidor",
+      "other": "{n} servidores"
+    },
+    "onlineCount": "{n} en línea",
+    "portLine": "Puerto {port}"
+  },
+  "actions": {
+    "start": "Iniciar",
+    "stop": "Detener",
+    "restart": "Reiniciar",
+    "force": "Forzar cierre",
+    "forceTitle": "¿Forzar el cierre de {name}?",
+    "forceBody": "El servidor se cierra de golpe. Se pierde todo lo que no se haya guardado en el mundo.",
+    "stuckTitle": "{name} tarda en cerrar",
+    "stuckBody": "Ya pasó minuto y medio desde que se le pidió detenerse. Puede seguir guardando el mundo. Esperar es lo más seguro.",
+    "wait": "Seguir esperando",
+    "willApply": "Se aplicará al reiniciar",
+    "restartNow": "Reiniciar ahora"
+  },
+  "wizard": {
+    "title": "Plantar un servidor",
+    "steps": [
+      "Tipo",
+      "Versión",
+      "Tu servidor",
+      "Reglas del juego",
+      "Contrato"
+    ],
+    "typeQ": "¿Qué quieres plantar?",
+    "versionQ": "Elige la versión de Minecraft",
+    "versionHint": "Tus amigos deben jugar con esta misma versión.",
+    "build": "Versión del cargador",
+    "buildPaper": "Compilación",
+    "recommended": "recomendada",
+    "beta": "de prueba",
+    "showBeta": "Mostrar versiones de prueba",
+    "snapshots": "Mostrar versiones de prueba (snapshots)",
+    "search": "Buscar versión",
+    "noBuilds": "No hay versiones compatibles con este Minecraft.",
+    "name": "Nombre del servidor",
+    "nameDefault": "Mi servidor",
+    "port": "Puerto",
+    "portHint": "Se eligió uno libre. No hace falta cambiarlo.",
+    "portOther": "{name} también usa este puerto. No podrán estar encendidos a la vez.",
+    "portBusy": "Otro programa usa este puerto ahora.",
+    "player": "Tu nombre en Minecraft",
+    "playerHint": "Quedarás invitado y serás administrador. Puedes dejarlo vacío.",
+    "whitelistNoName": "Sin tu nombre, nadie podrá entrar hasta que invites jugadores en la pestaña Jugadores.",
+    "eulaBody": "Para usar un servidor hay que aceptar el contrato de Minecraft (EULA). Es entre tú y Mojang.",
+    "eulaLink": "Leer el EULA",
+    "eulaCheck": "Leí y acepto el EULA de Minecraft",
+    "create": "Plantar",
+    "creating": "Plantando",
+    "summary": "Vas a plantar",
+    "done": "¡Listo! Tu servidor está plantado.",
+    "goServer": "Ver servidor",
+    "failed": "No se pudo plantar",
+    "cancelled": "Se canceló. No quedó nada a medias.",
+    "java": "El Java que haga falta se descarga solo.",
+    "summaryLine": "{ram} de RAM, puerto {port}"
+  },
+  "ram": {
+    "max": "Memoria RAM máxima",
+    "min": "Memoria RAM mínima",
+    "total": "Total: {size}",
+    "free": "Libre: {size}",
+    "assigned": "En servidores encendidos: {size}",
+    "low": "Quedarían {size} para Windows y el juego. Deja al menos 6 GB o todo irá lento."
+  },
+  "tabs": {
+    "console": "Consola",
+    "settings": "Ajustes",
+    "mods": "Mods",
+    "plugins": "Plugins",
+    "players": "Jugadores",
+    "worlds": "Mundos",
+    "backups": "Respaldos",
+    "more": "Más"
+  },
+  "live": {
+    "cpu": "CPU",
+    "ram": "RAM",
+    "uptime": "Encendido hace",
+    "players": "Jugadores",
+    "tps": "TPS",
+    "tpsHint": "Velocidad del servidor. 20 es lo ideal.",
+    "lan": "Dirección para tus amigos en la misma red",
+    "localOnly": "Solo se puede entrar desde esta PC, con la dirección",
+    "noLan": "Conéctate a una red para que otros puedan entrar.",
+    "firewall": "Permitir en el Firewall",
+    "firewallTitle": "Permitir que entren desde tu red",
+    "firewallBody": "Si tus amigos no pueden entrar, quizá el Firewall de Windows los bloquea. Se puede crear una regla que solo permite este servidor, en el puerto {port} y en redes privadas.",
+    "firewallAdmin": "Windows te pedirá permiso de administrador porque el Firewall protege toda la PC. Esta regla no abre tu módem ni apaga el Firewall.",
+    "firewallGo": "Crear la regla",
+    "firewallDone": "Se pidió la regla a Windows. Tu red debe estar marcada como privada.",
+    "causes": "Causas probables",
+    "noCauses": "No se reconoció la causa. Revisa las últimas líneas en rojo de la consola.",
+    "report": "Reporte de falla",
+    "internet": "Dirección para tus amigos por internet",
+    "setInternet": "Jugar por internet"
+  },
+  "console": {
+    "placeholder": "Escribe un comando y presiona Enter",
+    "offline": "Inicia el servidor para escribir comandos",
+    "search": "Buscar en la consola",
+    "all": "Todo",
+    "warn": "Avisos",
+    "error": "Errores",
+    "cmd": "Mis comandos",
+    "empty": "Aquí aparecerá lo que diga el servidor cuando lo inicies.",
+    "noMatch": "Ninguna línea coincide.",
+    "follow": "Ir al final",
+    "send": "Enviar"
+  },
+  "settings": {
+    "general": "General",
+    "resources": "Memoria",
+    "network": "Conexión",
+    "chunks": "Chunks",
+    "game": "Juego",
+    "access": "Acceso y reglas",
+    "advanced": "Avanzado",
+    "name": "Nombre",
+    "ipAll": "Todas las interfaces",
+    "ipLocal": "Solo esta PC",
+    "ipManual": "Escribir otra…",
+    "ipHint": "Las direcciones de la lista son las que tu PC tiene ahora. \"Todas las interfaces\" es lo mejor para jugar en red.",
+    "ipManualLabel": "Dirección IPv4",
+    "virtual": "red virtual",
+    "suggest": "Buscar uno libre",
+    "chunksHint": "Cuánto mundo carga el servidor alrededor de cada jugador. Es lo que más afecta el rendimiento.",
+    "load": "Carga estimada",
+    "loads": {
+      "light": "Ligero",
+      "medium": "Medio",
+      "heavy": "Pesado"
+    },
+    "noSim": "Esta versión de Minecraft solo usa la distancia de visión.",
+    "hints": {
+      "motd": "Aparece bajo el nombre en la lista de servidores.",
+      "level-seed": "Solo cuenta al crear un mundo nuevo.",
+      "online-mode": "Comprueba que cada jugador tenga una cuenta original. Si lo apagas, cualquiera puede entrar con el nombre de otro.",
+      "white-list": "Solo entran los jugadores que invites en la pestaña Jugadores.",
+      "spawn-protection": "Bloques alrededor del inicio que solo pueden cambiar los administradores. 0 la desactiva.",
+      "hardcore": "Si mueres, quedas como espectador.",
+      "allow-flight": "Evita que expulse a quienes vuelan con mods.",
+      "pvp": "Los jugadores pueden hacerse daño entre ellos.",
+      "enable-command-block": "Deja que los bloques de comandos funcionen."
+    },
+    "difficulty": {
+      "peaceful": "Pacífico",
+      "easy": "Fácil",
+      "normal": "Normal",
+      "hard": "Difícil"
+    },
+    "gamemode": {
+      "survival": "Supervivencia",
+      "creative": "Creativo",
+      "adventure": "Aventura",
+      "spectator": "Espectador"
+    },
+    "autoRestart": "Volver a iniciar si se cierra solo",
+    "autoRestartHint": "Hasta 3 veces en 10 minutos.",
+    "jvm": "Argumentos de Java",
+    "jvmHint": "Déjalo vacío si no sabes qué poner.",
+    "aikar": "Usar los ajustes de Aikar",
+    "aikarHint": "Argumentos muy conocidos que reducen los tirones, sobre todo con muchos jugadores.",
+    "raw": "Editar server.properties",
+    "rawHint": "Para personas con experiencia. Se guarda una copia del archivo anterior.",
+    "rawRunning": "Detén el servidor para editar este archivo.",
+    "unsaved": "Tienes cambios sin guardar"
+  },
+  "mods": {
+    "drop": "Arrastra aquí tus archivos .jar",
+    "pick": "Elegir archivos",
+    "none": "El estante está vacío.",
+    "find": "Buscar en Modrinth",
+    "mine": "Instalados",
+    "enable": "Activar",
+    "disable": "Desactivar",
+    "disabled": "Desactivado",
+    "stopped": "Detén el servidor para quitar o desactivar.",
+    "added": {
+      "one": "Se agregó {n} archivo.",
+      "other": "Se agregaron {n} archivos."
+    },
+    "nextStart": "Se cargará al iniciar el servidor.",
+    "search": "Nombre del mod o plugin",
+    "install": "Instalar",
+    "installed": "Instalado",
+    "installedList": "Se instaló: {list}.",
+    "by": "de {author}",
+    "downloads": "{n} descargas",
+    "more": "Ver más",
+    "noResults": "No hay resultados para tu versión y tipo de servidor.",
+    "english": "Las descripciones vienen de Modrinth y suelen estar en inglés.",
+    "clients": "Muchos mods también deben estar en el Minecraft de cada jugador.",
+    "delTitle": "¿Borrar {name}?",
+    "delBody": "El archivo se va a la Papelera de reciclaje.",
+    "versionUnknown": "versión desconocida",
+    "warnings": {
+      "wrongLoader": "Es para otro tipo de servidor",
+      "wrongVersion": "Es para otra versión de Minecraft",
+      "clientOnly": "Solo va en el juego, no en el servidor",
+      "unreadable": "No se puede leer. Puede estar dañado"
+    }
+  },
+  "players": {
+    "online": "Conectados",
+    "noneOnline": "No hay nadie conectado.",
+    "ops": "Administradores",
+    "opsHint": "Pueden usar todos los comandos.",
+    "whitelist": "Invitados",
+    "whitelistHint": "Los únicos que pueden entrar cuando \"Solo jugadores invitados\" está activado.",
+    "whitelistOff": "Ahora entra cualquiera porque \"Solo jugadores invitados\" está apagado en Ajustes.",
+    "banned": "Bloqueados",
+    "bannedHint": "No pueden entrar.",
+    "kick": "Expulsar",
+    "name": "Nombre del jugador",
+    "none": "Nadie en esta lista.",
+    "waiting": "{name} quedará invitado y como administrador la primera vez que inicies el servidor.",
+    "ban": "Bloquear"
+  },
+  "worlds": {
+    "active": "En uso",
+    "use": "Usar este",
+    "importZip": "Importar mundo (.zip)",
+    "importFolder": "Importar desde carpeta",
+    "export": "Exportar",
+    "reset": "Empezar de cero",
+    "none": "El mundo se crea la primera vez que inicies el servidor.",
+    "stopped": "Detén el servidor para cambiar de mundo.",
+    "resetTitle": "¿Empezar un mundo nuevo?",
+    "resetBody": "Primero se hace un respaldo. Luego el mundo actual se va a la Papelera y se crea otro al iniciar.",
+    "seed": "Semilla (opcional)",
+    "resetGo": "Respaldar y empezar de cero",
+    "modeTitle": "¿Qué hago con el mundo importado?",
+    "modeAdd": "Agregarlo y usarlo",
+    "modeAddHint": "Tu mundo actual se queda guardado en la lista.",
+    "modeReplace": "Reemplazar el actual",
+    "modeReplaceHint": "Se respalda el actual y se va a la Papelera.",
+    "exported": "Mundo exportado.",
+    "imported": "Mundo importado.",
+    "last": "Última vez guardado: {date}"
+  },
+  "backups": {
+    "now": "Respaldar ahora",
+    "none": "Aún no hay respaldos. Haz uno antes de cambios grandes.",
+    "restore": "Restaurar",
+    "restoreTitle": "¿Restaurar este respaldo?",
+    "restoreBody": "El servidor vuelve a como estaba el {date}. Antes se guarda una copia de lo que tienes ahora.",
+    "delTitle": "¿Borrar este respaldo?",
+    "delBody": "Se va a la Papelera de reciclaje.",
+    "auto": "Respaldos automáticos",
+    "every": "Cada",
+    "hours": "horas",
+    "keep": "Conservar los últimos",
+    "keepHint": "Este límite solo borra copias automáticas. Las que haces tú nunca se borran solas.",
+    "autoHint": "Solo mientras la app está abierta, y si el servidor se usó desde la última copia.",
+    "kinds": {
+      "manual": "Hecho por ti",
+      "programado": "Automático",
+      "version": "Antes de cambiar versión",
+      "mundo": "Antes de cambiar el mundo",
+      "restaurar": "Antes de restaurar"
+    },
+    "folder": "Abrir carpeta de respaldos",
+    "done": "Respaldo guardado.",
+    "restored": "Respaldo restaurado.",
+    "stopped": "Detén el servidor para restaurar."
+  },
+  "more": {
+    "version": "Cambiar versión",
+    "versionBody": "Se hace un respaldo completo antes de empezar. Tus ajustes y mundos se conservan.",
+    "downgrade": "Vas a bajar de versión. Un mundo abierto en una versión nueva puede dañarse o no abrir en una vieja. Lo más seguro es empezar un mundo nuevo.",
+    "modsWarn": "Los mods y plugins que tienes quizá no funcionen en la otra versión.",
+    "change": "Respaldar y cambiar",
+    "changed": "Versión cambiada.",
+    "same": "Ya tienes esta versión. Continúa solo si quieres reinstalarla.",
+    "current": "Ahora: {what}",
+    "duplicate": "Duplicar",
+    "duplicateBody": "Crea una copia independiente, con sus mundos y mods, en otro puerto.",
+    "duplicateName": "{name} copia",
+    "duplicated": "Copia lista.",
+    "folder": "Abrir carpeta",
+    "folderBody": "Ver los archivos del servidor en el Explorador.",
+    "del": "Borrar servidor",
+    "delBody": "Se va a la Papelera de reciclaje con sus mundos.",
+    "delTitle": "¿Borrar {name}?",
+    "delBackups": "Borrar también sus respaldos",
+    "delType": "Escribe {name} para confirmar",
+    "deleted": "Se movió a la Papelera.",
+    "stopped": "Detén el servidor para usar estas opciones.",
+    "rename": "Cambiar nombre",
+    "renameBody": "Solo cambia el nombre que ves aquí. El mundo, los mods y la carpeta siguen igual.",
+    "renamed": "Nombre cambiado"
+  },
+  "import": {
+    "title": "Traer un servidor que ya tengo",
+    "body": "Se copia a tu granja. La carpeta original no se toca.",
+    "pick": "Elegir carpeta",
+    "found": "Esto encontré",
+    "type": "Tipo",
+    "version": "Versión de Minecraft",
+    "build": "Versión del cargador (opcional)",
+    "unknown": "No pude reconocer el tipo. Elígelo tú.",
+    "eula": "Acepto el EULA de Minecraft para este servidor",
+    "go": "Traer a la granja",
+    "done": "Servidor importado.",
+    "closeFirst": "Cierra ese servidor antes de copiarlo."
+  },
+  "config": {
+    "title": "Configuración",
+    "look": "Apariencia",
+    "animateLogo": "Animar el logo",
+    "animateLogoHint": "El pollito sale del cascarón en la app y junto al reloj.",
+    "animations": "Animar el paisaje",
+    "animationsHint": "Las nubes se mueven. El cielo siempre sigue tu hora local.",
+    "reduced": "Windows tiene desactivadas las animaciones, así que la app las respeta.",
+    "sounds": "Efectos de sonido",
+    "data": "Datos",
+    "folder": "Carpeta de la granja",
+    "openFolder": "Abrir carpeta",
+    "java": "Java instalado por la app",
+    "javaNone": "Ninguno todavía",
+    "contact": "Contacto para las descargas (opcional)",
+    "contactHint": "Paper pide que las apps se identifiquen con un correo o página. Si sus descargas fallan, escribe uno aquí. Solo se envía a los sitios de descarga.",
+    "soundsHint": "Clics, avisos y un aviso cuando un servidor está listo.",
+    "language": "Idioma",
+    "languageHint": "Cambia al instante. Tus servidores no se tocan.",
+    "volume": "Volumen",
+    "window": "Ventana",
+    "size": "Tamaño de la ventana",
+    "maximized": "Maximizada",
+    "fullscreen": "Pantalla completa",
+    "custom": "Personalizado",
+    "fullscreenHint": "F11 entra y sale de la pantalla completa.",
+    "scale": "Tamaño de textos y dibujos",
+    "scaleHint": "Solo aparecen los tamaños que caben en tu pantalla.",
+    "background": "Segundo plano",
+    "onClose": "Al cerrar la ventana",
+    "closeBackground": "Seguir en segundo plano",
+    "closeQuit": "Salir de la app",
+    "onCloseHint": "En segundo plano, tus servidores siguen encendidos y la app queda en el huevito junto al reloj.",
+    "hideNow": "Enviar a segundo plano ahora",
+    "closeAsk": "Preguntar cada vez"
+  },
+  "about": {
+    "title": "Acerca de",
+    "version": "Versión {v}",
+    "body": "Una granja para plantar, cuidar y encender tus servidores de Minecraft en tu propia PC.",
+    "free": "Es gratis y de código abierto.",
+    "legal": "No es un producto oficial de Minecraft. No está aprobado por Mojang ni Microsoft, ni asociado con ellos.",
+    "privacy": "No recopila ni envía datos tuyos. Solo se conecta a los sitios oficiales de descarga, a la dirección que tú pidas comprobar y, una vez al día, a GitHub para saber si hay una versión nueva. Eso lo puedes apagar.",
+    "credits": "Tipografías Jersey 15, Fusion Pixel y JetBrains Mono, con licencia SIL Open Font. Dibujos y sonidos originales."
+  },
+  "guide": {
+    "title": "Jugar por internet",
+    "ways": {
+      "playit": [
+        "playit.gg",
+        "Funciona con casi cualquier internet. Pide una cuenta gratis."
+      ],
+      "upnp": [
+        "UPnP",
+        "Sin registrarte. Tu módem abre el paso solo, si puede."
+      ]
+    },
+    "intro": "Con playit.gg tus amigos entran desde cualquier lugar con solo escribir una dirección. No abres puertos en tu módem ni ellos instalan nada extra.",
+    "steps": [
+      [
+        "Instala playit.gg",
+        "Descárgalo de playit.gg en esta PC, ábrelo y sigue el enlace que te muestra para unirlo a tu cuenta gratis."
+      ],
+      [
+        "Crea el túnel",
+        "En playit.gg entra a Tunnels, elige tu PC y Minecraft Java. Pon la dirección local y el puerto que ves abajo, y presiona Create tunnel."
+      ],
+      [
+        "Copia tu dirección",
+        "Presiona Copy address y pégala abajo. Si termina en dos puntos y un número, ese número también va."
+      ],
+      [
+        "Invita",
+        "Agrega a cada amigo en la pestaña Jugadores y mándale la invitación. Mientras jueguen, deja encendidos tu PC, el servidor y playit.gg."
+      ]
+    ],
+    "upnp": {
+      "intro": "Con UPnP la app le pide a tu módem que deje entrar a tus amigos. No hay cuenta ni nada que instalar, pero no todos los módems ni compañías de internet lo permiten, y tus amigos verán la IP pública de tu casa.",
+      "steps": [
+        [
+          "Actívalo",
+          "Usa el interruptor de abajo. El puerto se abre solo mientras este servidor está en línea y se cierra al detenerlo."
+        ],
+        [
+          "Permítelo en el Firewall",
+          "En la pestaña Consola de este servidor, presiona \"Permitir en el Firewall\". Solo se hace una vez."
+        ],
+        [
+          "Invita",
+          "Agrega a cada amigo en la pestaña Jugadores y mándale la invitación."
+        ]
+      ],
+      "turn": "Abrir el paso con UPnP",
+      "turnHint": "Solo para este servidor, y solo mientras está en línea.",
+      "waiting": "Se abrirá cuando el servidor esté en línea.",
+      "opening": "Preguntando a tu módem…",
+      "open": "Tu módem abrió el paso:",
+      "failed": {
+        "noRouter": "Ningún módem respondió. Quizá tiene UPnP apagado en sus ajustes. Puedes activarlo ahí o usar playit.gg.",
+        "refused": "Tu módem no lo permitió. Revisa que UPnP esté activo en sus ajustes o usa playit.gg.",
+        "shared": "Tu compañía de internet comparte una misma dirección pública entre varias casas, así que UPnP no puede funcionar aquí. Usa playit.gg.",
+        "localOnly": "Este servidor solo escucha en esta PC. En Ajustes, elige \"Todas las interfaces\" como dirección IP."
+      }
+    },
+    "yours": "Datos de tu servidor",
+    "server": "Servidor",
+    "noServers": "Primero planta un servidor.",
+    "localAddress": "Dirección local",
+    "localPort": "Puerto",
+    "address": "Tu dirección pública",
+    "addressHint": "La que te dio playit.gg.",
+    "check": "Comprobar",
+    "checking": "Comprobando…",
+    "invite": "Copiar invitación",
+    "inviteCopied": "Invitación copiada. Pégala en el chat con tus amigos.",
+    "open": "Abrir playit.gg",
+    "ok": "¡Funciona! Respondió un servidor de Minecraft {version}, con {n} de {max} jugadores.",
+    "results": {
+      "offline": "Primero inicia el servidor y espera a que esté en línea.",
+      "dns": "Esa dirección no existe. Revisa que esté completa.",
+      "refused": "La dirección existe, pero nadie respondió. Revisa que playit.gg esté abierto y que el puerto del túnel sea {port}.",
+      "timeout": "Tardó demasiado en responder. Revisa que playit.gg esté abierto y prueba otra vez en un minuto.",
+      "notMinecraft": "Respondió algo que no es un servidor de Minecraft Java. Revisa que el túnel sea de tipo Minecraft Java."
+    },
+    "warnWhitelist": "Cualquiera con la dirección puede entrar. Activa \"Solo jugadores invitados\" en Ajustes.",
+    "warnOnline": "Las cuentas no se verifican, así que alguien podría entrar con el nombre de otro. Activa \"Verificar cuentas de Minecraft\" en Ajustes.",
+    "inviteText": "¡Juega en mi servidor {name}!\n1. Abre Minecraft Java {version}{loader}.\n2. Ve a Multijugador > Conexión directa.\n3. Escribe: {address}",
+    "inviteLoader": " con {type} {build}",
+    "inviteMods": "Pídeme también los mods que uso.",
+    "troubleTitle": "Si algo falla",
+    "trouble": [
+      [
+        "Tú entras con localhost, pero ellos no",
+        "Usa Comprobar. Casi siempre es playit.gg cerrado o el puerto equivocado en el túnel."
+      ],
+      [
+        "Dice que no están en la lista blanca",
+        "Invítalos con su nombre exacto en la pestaña Jugadores."
+      ],
+      [
+        "Dice que la versión no coincide",
+        "Todos deben usar la misma versión de Minecraft y, si hay mods, el mismo cargador y los mismos mods."
+      ],
+      [
+        "Va lento o se desconecta",
+        "Baja la distancia de visión en Ajustes. En playit.gg, elige la región más cercana a ustedes si tu cuenta lo permite."
+      ],
+      [
+        "Con UPnP no puedes entrar con tu propia dirección pública",
+        "Muchos módems no lo permiten desde dentro de tu casa. Usa localhost y pídele a un amigo que pruebe la dirección."
+      ]
+    ],
+    "other": "Otras opciones",
+    "otherBody": "Tailscale es más privado, pero cada amigo debe instalarlo.",
+    "safety": "Comparte la dirección solo con gente de confianza y haz un respaldo antes de empezar."
+  },
+  "installer": {
+    "doneTitle": "Tu granja está lista",
+    "doneText": "Encontrarás Egg-N-Play en tu escritorio y en el menú Inicio.",
+    "doneRun": "Abrir la granja ahora",
+    "unTitle": "Quitar la app",
+    "unText": "Se va a quitar Egg-N-Play de esta PC. Tus servidores y mundos se conservan, salvo que elijas borrarlos en el siguiente paso.",
+    "unDoneTitle": "Se quitó la app",
+    "unDoneText": "Egg-N-Play ya no está en esta PC.",
+    "ask": "Tus servidores, mundos y respaldos se conservan. ¿Quieres borrarlos también?\n\nSi eliges Sí, se borran para siempre de esta carpeta:",
+    "sure": "Última confirmación: se borrarán todos tus mundos y respaldos. Esto no se puede deshacer. ¿Continuar?",
+    "running": "Egg-N-Play está abierta. Detén tus servidores y ciérrala desde el huevito junto al reloj antes de continuar.",
+    "needsWebview": "Esta app necesita Microsoft Edge WebView2, que ya viene con Windows 11. Instálalo desde la página que se abrirá ahora y vuelve a abrir este instalador."
+  },
+  "units": {
+    "gb": "GB",
+    "mb": "MB",
+    "kb": "KB",
+    "h": "h",
+    "min": "min",
+    "s": "s"
+  },
+  "tagline": "Planta, cuida y enciende tus servidores de Minecraft.",
+  "detail": "Dato técnico: {detail}",
+  "closing": {
+    "title": "¿Cerrar la granja?",
+    "body": "Tus servidores pueden seguir encendidos mientras la granja descansa junto al reloj.",
+    "background": "Seguir en segundo plano",
+    "quit": "Cerrar por completo",
+    "remember": "Recordar mi elección",
+    "rememberHint": "Puedes cambiarlo después en Configuración."
+  },
+  "update": {
+    "title": "Hay una versión nueva: {v}",
+    "body": "Tú tienes la {now}. El botón abre su página en tu navegador. Nada se instala solo.",
+    "see": "Ver y descargar",
+    "skip": "Omitir esta versión",
+    "section": "Versiones nuevas",
+    "setting": "Avisarme cuando haya una versión nueva",
+    "settingHint": "Pregunta a GitHub una vez al día. No envía datos tuyos ni instala nada por su cuenta."
+  }
+}

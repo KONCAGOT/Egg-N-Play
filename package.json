@@ -1,0 +1,24 @@
+{
+  "name": "egg-n-play",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Plant, care for and run Minecraft servers on your own Windows PC",
+  "license": "MIT",
+  "scripts": {
+    "check": "tsc -p . && node scripts/check-locales.mjs",
+    "bundle": "node scripts/bundle.mjs",
+    "start": "node scripts/bundle.mjs && cargo run -p egg-n-play --features tauri/custom-protocol",
+    "build": "node scripts/build.mjs"
+  },
+  "devDependencies": {
+    "@fontsource/fusion-pixel-12px-proportional-jp": "^5.3.1",
+    "@fontsource/fusion-pixel-12px-proportional-sc": "^5.3.1",
+    "@fontsource/jersey-15": "^5.3.1",
+    "@fontsource/jetbrains-mono": "^5.3.1",
+    "esbuild": "^0.28.2",
+    "playwright-core": "^1.66.1",
+    "preact": "^11.3.0",
+    "typescript": "^7.1.2"
+  }
+}

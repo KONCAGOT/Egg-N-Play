@@ -1,0 +1,1 @@
+{ "$schema": "../gen/schemas/desktop-schema.json", "identifier": "main", "description": "The only window: one command and listening to events. Files, dialogs, programs and the network are handled in Rust.", "windows": ["main"], "permissions": ["allow-api", "core:event:allow-listen", "core:event:allow-unlisten"] }

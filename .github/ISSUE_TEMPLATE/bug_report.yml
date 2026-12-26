@@ -1,0 +1,40 @@
+name: Something doesn't work
+description: Tell us about a problem. You can write in English or Spanish.
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What did you do, what did you expect, and what happened instead? / ¿Qué hiciste, qué esperabas y qué pasó?
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version of the app
+      description: You can see it in About.
+      placeholder: 1.0.0
+    validations:
+      required: true
+  - type: dropdown
+    id: type
+    attributes:
+      label: Type of server
+      options: [None or all, Vanilla, Forge, NeoForge, Fabric, Paper, Purpur]
+  - type: input
+    id: minecraft
+    attributes:
+      label: Minecraft version
+      placeholder: "26.3"
+  - type: input
+    id: windows
+    attributes:
+      label: Windows version
+      placeholder: Windows 11 25H2
+  - type: textarea
+    id: log
+    attributes:
+      label: Messages from the console, if any
+      description: Remove your public address and your friends' names first.
+      render: text
