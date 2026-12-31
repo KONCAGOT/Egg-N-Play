@@ -1,13 +1,13 @@
 //! Every request of the app: texts with a disk cache, and downloads that get their final name only after their hash is checked.
 use crate::error::{AppError, At, Result};
-use crate::fsutil::{atomic_write, base_name, move_dir, remove_tree, with_suffix};
+use crate::fsutil::{atomic_write, base_name, blocking, move_dir, remove_tree, with_suffix};
 use crate::jsstr::{js_num_text, json_parse, now_ms, system_ms};
 use crate::types::{CancellationToken, OnProgress, Progress};
-use reqwest::header::{ACCEPT_ENCODING, CONTENT_ENCODING, CONTENT_LENGTH, LOCATION, USER_AGENT as AGENT_HEADER};
+use reqwest::header::{ACCEPT_ENCODING, CONTENT_ENCODING, CONTENT_LENGTH, CONTENT_RANGE, LOCATION, RANGE, USER_AGENT as AGENT_HEADER};
 use reqwest::{Client, Response, Url};
 use serde_json::Value;
 use sha2::Digest;
-use std::io::{self, Write};
+use std::io::{self, Read, Write};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{PoisonError, RwLock};
@@ -46,7 +46,7 @@ pub struct Limits {
     /// For a download: time without any data.
     pub stall: Duration,
 }
-impl Default for Limits { fn default() -> Self { Self { text: Duration::from_secs(20), stall: Duration::from_secs(45) } } }
+impl Default for Limits { fn default() -> Self { Self { text: Duration::from_secs(20), stall: Duration::from_secs(20) } } }
 
 pub struct Http {
     cache_dir: PathBuf,
@@ -58,6 +58,8 @@ pub struct Http {
     base: Option<String>,
 }
 
+/// What has to arrive in one try to believe that a bad connection still goes on.
+const ENOUGH: u64 = 64 << 10;
 /// The longest real list is under 10 MB. A small compressed answer could otherwise fill the memory.
 const MOST_TEXT: usize = 64 << 20;
 
@@ -97,7 +99,7 @@ impl Http {
     async fn fetch_text(&self, url: &str, file: &Path) -> Result<String> {
         let (_, host) = parse(url)?;
         let end = Instant::now() + self.limits.text;
-        let mut res = timeout_at(end, self.request(url, "gzip")).await.map_err(|_| no_internet(&host))??;
+        let mut res = timeout_at(end, self.request(url, "gzip", 0)).await.map_err(|_| no_internet(&host))??;
         let mut out = Decoder::new(&res, Vec::new());
         let read = async {
             while let Some(b) = res.chunk().await.map_err(cut)? {
@@ -118,11 +120,11 @@ impl Http {
         json_parse(&body).ok_or_else(|| AppError::new("badAnswer").with("host", parse(url).map(|u| u.1).unwrap_or_default()))
     }
 
-    async fn request(&self, url: &str, encoding: &str) -> Result<Response> {
+    async fn request(&self, url: &str, encoding: &str, from: u64) -> Result<Response> {
         let (target, host) = parse(url)?;
         let mut last = no_internet(&host);
         for i in 1..=3 {
-            match self.send(&target, encoding).await {
+            match self.send(&target, encoding, from).await {
                 Ok(r) if r.status().is_success() => return Ok(r),
                 Ok(r) if r.status() == 404 => return Err(AppError::new("notFound").with("host", host).detail(url)),
                 Ok(r) => {
@@ -137,12 +139,13 @@ impl Http {
         }
         Err(last)
     }
-    async fn send(&self, url: &Url, encoding: &str) -> std::result::Result<Response, Failure> {
+    async fn send(&self, url: &Url, encoding: &str, from: u64) -> std::result::Result<Response, Failure> {
         let mut url = url.clone();
         let agent = self.agent.read().unwrap_or_else(PoisonError::into_inner).clone();
         for _ in 0..=MAX_REDIRECTS {
-            let request = self.client.get(self.actual(&url)).header(AGENT_HEADER, &agent).header(ACCEPT_ENCODING, encoding).send();
-            let r = timeout(Duration::from_secs(300), request).await.map_err(|_| Failure::Network("no answer".into()))?.map_err(|e| Failure::Network(chain(&e)))?;
+            let mut request = self.client.get(self.actual(&url)).header(AGENT_HEADER, &agent).header(ACCEPT_ENCODING, encoding);
+            if from > 0 { request = request.header(RANGE, format!("bytes={from}-")); }
+            let r = timeout(Duration::from_secs(300), request.send()).await.map_err(|_| Failure::Network("no answer".into()))?.map_err(|e| Failure::Network(chain(&e)))?;
             let to = match r.status().as_u16() { 301 | 302 | 303 | 307 | 308 => r.headers().get(LOCATION), _ => None };
             let Some(to) = to else { return Ok(r) };
             let to = url.join(&String::from_utf8_lossy(to.as_bytes())).map_err(|e| Failure::Network(e.to_string()))?;
@@ -159,27 +162,45 @@ impl Http {
     #[cfg(not(feature = "test-hooks"))]
     fn actual<'a>(&self, url: &'a Url) -> &'a str { url.as_str() }
 
-    /// Downloads to a partial file, checks the checksum, then moves it into place.
+    /// Downloads to a partial file, checks the checksum, then moves it into place. With a bad connection it goes on from where it was
+    /// cut, as long as something arrives. The checksum of the whole file says at the end if the pieces fit.
     pub async fn download(&self, url: &str, dest: &Path, o: Download<'_>) -> Result<()> {
         let part = with_suffix(dest, ".parcial");
         if let Some(d) = dest.parent() { tokio::fs::create_dir_all(d).await.at(d)?; }
         let never = CancellationToken::new();
         let signal = o.signal.unwrap_or(&never);
-        for attempt in 1.. {
-            let e = match self.attempt(url, dest, &part, &o, signal).await { Ok(()) => return Ok(()), Err(e) => e };
-            remove_tree(&part).await?;
+        let (mut from, mut attempt, mut wrong) = (0, 1, 0);
+        loop {
+            let mut kept = false;
+            let e = match self.attempt(url, dest, &part, &o, signal, from, &mut kept).await { Ok(()) => return Ok(()), Err(e) => e };
+            let got = if kept && !signal.is_cancelled() { tokio::fs::metadata(&part).await.map_or(0, |m| m.len()) } else { 0 };
+            if got == 0 { remove_tree(&part).await?; }
+            // Pieces that did not fit deserve another try from the start.
+            if e.is("badChecksum") { wrong += 1; if from > 0 { attempt = wrong; } } else if got >= from + ENOUGH { attempt = 0; }
+            from = got;
             // A full disk stays full, and trying again would only fill it again.
-            if signal.is_cancelled() || attempt >= 3 || e.is("notFound") || e.is("diskFull") { return Err(e); }
+            if signal.is_cancelled() || attempt >= 3 || e.is("notFound") || e.is("diskFull") { remove_tree(&part).await?; return Err(e); }
+            attempt += 1;
             let _ = signal.run_until_cancelled(sleep(Duration::from_millis(800 * attempt))).await;
         }
-        Ok(())
     }
-    async fn attempt(&self, url: &str, dest: &Path, part: &Path, o: &Download<'_>, signal: &CancellationToken) -> Result<()> {
-        let mut res = signal.run_until_cancelled(self.request(url, "identity")).await.ok_or_else(AppError::cancelled)??;
+    /// `kept` tells if what arrived can be used to go on.
+    #[allow(clippy::too_many_arguments)]
+    async fn attempt(&self, url: &str, dest: &Path, part: &Path, o: &Download<'_>, signal: &CancellationToken, from: u64, kept: &mut bool) -> Result<()> {
+        let mut res = match signal.run_until_cancelled(self.request(url, "identity", from)).await.ok_or_else(AppError::cancelled)? {
+            Ok(r) => r,
+            // Without internet for a moment, what there was is still good.
+            Err(e) => { *kept = from > 0 && e.is("noInternet"); return Err(e); }
+        };
         if res.status() == 204 { return Err(odd("empty")); }
-        let declared = res.headers().get(CONTENT_LENGTH).and_then(|v| v.to_str().ok()?.parse::<u64>().ok()).filter(|n| *n > 0);
-        let exact = declared.filter(|_| !res.headers().contains_key(CONTENT_ENCODING));
-        let file = File { file: std::fs::File::create(part).at(part)?, hash: o.checksum.as_ref().map(|c| Hash::new(c.algorithm)) };
+        // The server may also answer with the whole file again.
+        let from = if res.status() == 206 && res.headers().get(CONTENT_RANGE).and_then(|v| v.to_str().ok()).is_some_and(|v| v.starts_with(&format!("bytes {from}-"))) { from } else { 0 };
+        if from == 0 && res.status() == 206 { return Err(odd("range")); }
+        let declared = res.headers().get(CONTENT_LENGTH).and_then(|v| v.to_str().ok()?.parse::<u64>().ok()).filter(|n| *n > 0).map(|n| n + from);
+        let plain = !res.headers().contains_key(CONTENT_ENCODING);
+        let exact = declared.filter(|_| plain);
+        let mut file = File { file: std::fs::OpenOptions::new().read(true).write(true).create(true).truncate(from == 0).open(part).at(part)?, hash: o.checksum.as_ref().map(|c| Hash::new(c.algorithm)) };
+        if from > 0 { file = blocking({ let part = part.to_owned(); move || { file.go_on(from).at(&part)?; Ok(file) } }).await?; }
         let (tx, mut rx) = mpsc::channel::<Bytes>(16);
         let mut out = Decoder::new(&res, file);
         // Hashing and writing would hold up the rest of the app, so they have their own thread. It ends when `tx` is dropped.
@@ -188,7 +209,7 @@ impl Http {
             out.finish()
         });
         let read = async {
-            let mut done = 0u64;
+            let mut done = from;
             loop {
                 let b = timeout(self.limits.stall, res.chunk()).await.map_err(|_| no_internet(&host_of(url)))?.map_err(cut)?;
                 let Some(b) = b else { break };
@@ -203,6 +224,7 @@ impl Http {
         let read = signal.run_until_cancelled(read).await.unwrap_or_else(|| Err(AppError::cancelled()));
         drop(tx);
         let written = writer.await.map_err(AppError::unexpected)?;
+        *kept = read.is_err() && written.is_ok() && plain && o.checksum.is_some();
         read?;
         let hash = written.at(part)?.hash;
         if let (Some(h), Some(c)) = (hash, &o.checksum) {
@@ -234,6 +256,8 @@ fn chain(e: &dyn std::error::Error) -> String {
 
 // ---- Reading answers. The sites are trusted to be right, but not to be complete. ----
 pub(crate) fn odd(what: &str) -> AppError { AppError::unexpected(format!("unexpected answer: {what}")) }
+/// It is a program that this PC will run, and nobody says how to know that it is the right one.
+pub(crate) fn no_checksum(url: &str) -> AppError { AppError::new("noChecksum").with("file", url.rsplit('/').next().unwrap_or(url)) }
 pub(crate) fn field<'a>(v: &'a Value, key: &str) -> &'a str { v.get(key).and_then(Value::as_str).unwrap_or("") }
 /// `!!v`
 pub(crate) fn js_truthy(v: &Value) -> bool {
@@ -266,6 +290,19 @@ impl Hash {
     }
 }
 struct File { file: std::fs::File, hash: Option<Hash> }
+impl File {
+    /// Reads again the piece that is already there, for the checksum, and leaves the file ready to go on after it. Blocks.
+    fn go_on(&mut self, from: u64) -> io::Result<()> {
+        let (mut b, mut left) = (vec![0; 64 << 10], from);
+        while left > 0 {
+            let n = self.file.read(&mut b)?;
+            if n == 0 { return Err(io::ErrorKind::UnexpectedEof.into()); }
+            if let Some(h) = &mut self.hash { h.update(b.get(..n).unwrap_or_default()); }
+            left = left.saturating_sub(n as u64);
+        }
+        Ok(())
+    }
+}
 impl Write for File {
     fn write(&mut self, b: &[u8]) -> io::Result<usize> {
         let n = self.file.write(b)?;

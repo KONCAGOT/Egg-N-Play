@@ -14,11 +14,11 @@ const base = { ...process.env, HOME: tmp, XDG_DATA_HOME: path.join(tmp, 'data'),
 // A pretend router, for UPnP.
 const router = spawn('node', ['tests/router.mjs'], { stdio: ['ignore', 'pipe', 'inherit'] }), [udp, routerAt] = String(await new Promise((r) => router.stdout.once('data', r))).trim().split(' '), ask = async (x) => (await fetch(`${routerAt}/__/${x}`)).json(); base.EGG_UPNP = udp; for (const k of ['ELECTRON_RUN_AS_NODE', 'NODE_OPTIONS', 'JAVA_TOOL_OPTIONS', '_JAVA_OPTIONS']) delete base[k];
 const kids = [router, spawn('node', ['tests/mock-server.mjs', String(mock)], { env: base, stdio: 'ignore' })];
-const program = spawn(process.env.EGG_BIN ?? 'target/debug/egg-n-play', [], { env: base, stdio: ['ignore', 'ignore', 'pipe'], detached: true }); let log = ''; program.stderr.on('data', (d) => { log += d; }); kids.push(program);
+let program, log = ''; const launch = () => { program = spawn(process.env.EGG_BIN ?? 'target/debug/egg-n-play', [], { env: base, stdio: ['ignore', 'ignore', 'pipe'], detached: true }); program.stderr.on('data', (d) => { log += d; }); kids.push(program); }; launch();
 process.on('uncaughtException', async (e) => { console.error(L, e.stack ?? e, log.slice(-1500)); try { await w.screenshot({ path: `${out}/zz-failure.png`, timeout: 5000 }); } catch { /* no window */ } process.exit(1); });
-process.on('exit', () => { for (const k of kids) try { process.kill(k === program ? -k.pid : k.pid, 'SIGKILL'); } catch { /* already gone */ } });
+process.on('exit', () => { for (const k of kids) try { process.kill(k.spawnfile === program.spawnfile ? -k.pid : k.pid, 'SIGKILL'); } catch { /* already gone */ } });
 const host = async (name, ...args) => (await fetch(`http://127.0.0.1:${port}`, { method: 'POST', body: JSON.stringify({ name, args }) })).json();
-for (let i = 0; ; i++) { try { await host('info'); break; } catch (e) { if (i > 150) { console.error(log); throw e; } await new Promise((r) => setTimeout(r, 200)); } }
+const awake = async () => { for (let i = 0; ; i++) { try { await host('info'); break; } catch (e) { if (i > 150) { console.error(log); throw e; } await new Promise((r) => setTimeout(r, 200)); } } }; await awake();
 const app = await _electron.launch({ executablePath: process.env.ELECTRON, args: [path.resolve('tests/shell.cjs'), '--no-sandbox', `--force-device-scale-factor=${scale}`], env: { ...base, EGG_PAGE: path.resolve('dist/app/index.html') } });
 const w = await app.firstWindow(); const errs = []; w.on('pageerror', (e) => errs.push(String(e))); w.on('console', (m) => m.type() === 'error' && errs.push(m.text()));
 const wide = [];
@@ -81,6 +81,9 @@ await w.locator('main').evaluate((e) => e.scrollTo(0, 4000)); await shot('guide-
 await tab(T.tabs.settings).click(); await w.getByText(T.settings.load).waitFor(); await w.waitForTimeout(400); await shot('settings');
 await w.locator('.scroll').evaluate((e) => e.scrollTo(0, 420)); await shot('settings-2'); await w.locator('.scroll').evaluate((e) => e.scrollTo(0, 4000)); await shot('settings-3');
 await w.getByRole('slider', { name: T.propNames['view-distance'], exact: true }).fill('24'); await btn(T.common.save).click(); await btn(T.actions.restartNow).waitFor(); await shot('settings-pending');
+// Its door is open to the internet: letting strangers in needs a yes. Turning it back on does not.
+const only = w.getByRole('switch', { name: T.propNames['white-list'], exact: true }), risk = text(T.guide.risk.title); await only.click(); await btn(T.common.save).click(); await risk.waitFor(); await shot('risk'); await btn(T.common.cancel).click(); await btn(T.common.save).click(); await btn(T.guide.risk.go).click(); await text(T.common.saved).first().waitFor(); assert.equal(await risk.count(), 0);
+await only.click(); await btn(T.common.save).click(); await w.waitForTimeout(500); assert.equal(await risk.count(), 0);
 await tab(T.tabs.players).click(); await w.waitForTimeout(700); await shot('players'); await tab(T.tabs.worlds).click(); await w.waitForTimeout(500); await shot('worlds');
 await tab(T.tabs.backups).click(); await btn(T.backups.now).click(); await text(T.backups.done).waitFor({ timeout: 60000 }); await w.waitForTimeout(400); await shot('backups'); await tab(T.tabs.more).click(); await shot('more');
 await btn(T.actions.stop).click(); await w.locator('.srv-head .state.stopped').waitFor({ timeout: 60000 }); await w.waitForTimeout(500); assert.deepEqual((await ask('doors')).doors, {});
@@ -97,7 +100,18 @@ await tab(T.tabs.worlds).click(); await btn(T.worlds.reset).click(); await shot(
 await btn(T.more.version).first().click(); await w.getByRole('option', { name: '1.21.11', exact: true }).click(); await w.waitForTimeout(500); await shot('downgrade'); await btn(T.common.cancel).click();
 await btn(T.more.del).click(); await w.waitForTimeout(200); await shot('delete'); await btn(T.common.cancel).click();
 await btn(T.nav.farm).click(); await plant('Forge', 'Mod Forest', false); await btn(T.wizard.goServer).click(); await tab(T.tabs.mods).click(); await btn(T.mods.find).click(); await w.locator('.slot').first().waitFor(); await shot('modrinth');
-await btn(T.mods.install).first().click(); await w.locator('.toast.ok').waitFor({ timeout: 20000 }); await btn(T.mods.mine).first().click(); await w.waitForTimeout(500); await shot('mods');
+// Once, before the first one: a mod is a program.
+await btn(T.mods.install).first().click(); await text(T.mods.notice.title).waitFor(); await shot('mod-notice'); await btn(T.common.cancel).click(); assert.equal((await host('info')).value.settings.modsNotice, false);
+await btn(T.mods.install).first().click(); await btn(T.mods.notice.go).click(); assert.equal(await text(T.mods.notice.title).count(), 0); await w.locator('.toast.ok').waitFor({ timeout: 20000 }); await btn(T.mods.mine).first().click(); await w.waitForTimeout(500); await shot('mods');
+assert.equal((await host('info')).value.settings.modsNotice, true);
+// Forge from before the fix: the person knows.
+await btn(T.nav.farm).click(); await btn(T.home.plant).first().click(); await w.locator('.choice', { has: w.locator('h3', { hasText: /^Forge$/ }) }).click(); await btn(T.common.next).click(); await w.getByRole('option', { name: '1.12.2', exact: true }).click(); await w.waitForTimeout(700); assert.equal(await text(T.wizard.oldLog).count(), 0);
+await w.getByRole('option', { name: '1.7.10', exact: true }).click(); await text(T.wizard.oldLog).waitFor(); await shot('old-log'); await w.keyboard.press('Escape');
+// A server made by somebody else: what it asks Java for is seen, and nothing goes on without trust.
+const other = path.join(tmp, 'Ajeno'); fs.mkdirSync(other); fs.writeFileSync(path.join(other, 'server.jar'), 'x'); fs.writeFileSync(path.join(other, 'server.properties'), 'server-port=25590\n'); fs.writeFileSync(path.join(other, 'user_jvm_args.txt'), '-Xmx1G -XX:+UseZGC\n-javaagent:libraries/hidden/agent-1.0.jar=server\n-agentlib:jdwp=transport=dt_socket,server=y,suspend=n,address=*:5005\n');
+await btn(T.home.import).first().click(); await host('test:pick', other); await btn(T.import.pick).click(); await text(T.import.odd).waitFor(); await w.getByLabel(T.import.type, { exact: true }).selectOption('vanilla'); await w.getByLabel(T.import.version, { exact: true }).fill('26.3'); const bring = btn(T.import.go), box = (x) => w.getByRole('checkbox', { name: x, exact: true });
+await box(T.import.eula).check(); assert.ok(await bring.isDisabled(), 'trust comes first'); await box(T.import.trust).check(); await w.locator('.modal-body').evaluate((e) => e.scrollTo(0, 4000)); await shot('import'); await bring.click(); await text(T.import.done).waitFor({ timeout: 60000 });
+const brought = (await host('list')).value.find((x) => x.name === 'Ajeno'); assert.equal((await host('settings', brought.id)).value.jvmArgs, '-XX:+UseZGC'); await host('remove', brought.id, true); await w.waitForTimeout(500);
 await btn(T.nav.farm).click(); await plant('Paper', 'Village', false); await btn(T.wizard.goServer).click(); await tab(T.tabs.plugins).waitFor();
 await tab(T.tabs.settings).click(); await w.getByLabel(T.settings.jvm, { exact: true }).fill('-XX:+NoSuchFlag'); await btn(T.common.save).click(); await text(T.common.saved).waitFor(); await tab(T.tabs.console).click(); await btn(T.actions.start).click(); await text(T.live.causes).waitFor({ timeout: 30000 }); await shot('failure');
 await btn(T.nav.farm).click(); await plant('Fabric', 'Harvest', false); await btn(T.common.close).first().click(); await plot('Mod Forest').getByRole('button', { name: T.actions.start, exact: true }).click(); await w.waitForTimeout(1500); await shot('farm-day');
@@ -122,5 +136,11 @@ assert.deepEqual((await host('info')).value.resume.tab, 'more');
 await host('test:close'); await text(T.closing.title).waitFor(); await shot('closing'); await w.getByRole('switch', { name: T.closing.remember }).click(); await btn(T.closing.background).click(); await w.waitForTimeout(700);
 let saved = (await host('info')).value.settings; assert.equal(saved.lang, L); assert.equal(saved.onClose, 'background'); assert.equal(saved.askClose, false);
 await btn(T.nav.farm).click(); await plot('Mod Forest').locator('.state.online').waitFor(); await plot('Mod Forest').getByRole('button', { name: T.actions.stop, exact: true }).click(); await plot('Mod Forest').locator('.state.stopped').waitFor({ timeout: 60000 });
-await app.close().catch(() => {}); for (const k of kids) try { process.kill(k === program ? -k.pid : k.pid, 'SIGKILL'); } catch { /* already gone */ }
+// A server from 1.7.10 to 1.13 made by version 1.0.0 lost its whitelist. It is told until the person closes the door.
+const village = (await host('list')).value.find((x) => x.name === 'Village'), hurt = (f, change) => { const p = path.join(village.dir, f); fs.writeFileSync(p, change(fs.readFileSync(p, 'utf8'))); };
+process.kill(-program.pid, 'SIGKILL'); await new Promise((r) => setTimeout(r, 500)); hurt('granja.json', (x) => JSON.stringify({ ...JSON.parse(x), supportedKeys: [] })); hurt('server.properties', (x) => x.replace('white-list=true', 'white-list=false'));
+launch(); await awake(); errs.length = 0; await w.reload(); await btn(T.nav.farm).click(); const open = text(T.players.lost.title); await plot('Village').getByText(T.players.lost.title).waitFor(); assert.equal(await open.count(), 1); await plot('Village').scrollIntoViewIfNeeded(); await shot('lost-farm');
+await plot('Village').getByRole('button', { name: T.home.manage, exact: true }).click(); await open.waitFor(); const seen = await w.locator('.log').boundingBox(); assert.ok(seen.height > 100, 'the notice must leave room for the console'); await shot('lost-server'); await w.locator('main').evaluate((e) => e.scrollTo(0, 4000)); await shot('lost-server-end'); await w.locator('main').evaluate((e) => e.scrollTo(0, 0)); await tab(T.tabs.players).click(); await shot('lost-players'); await btn(T.players.lost.on).click(); await open.waitFor({ state: 'detached' });
+assert.ok(fs.readFileSync(path.join(village.dir, 'server.properties'), 'utf8').includes('white-list=true')); await btn(T.nav.farm).click(); await w.waitForTimeout(300); assert.equal(await open.count(), 0);
+await app.close().catch(() => {}); for (const k of kids) try { process.kill(k.spawnfile === program.spawnfile ? -k.pid : k.pid, 'SIGKILL'); } catch { /* already gone */ }
 console.log(L, 'does not fit:', [...new Set(wide)]); assert.deepEqual(errs, []); assert.deepEqual(wide, []); fs.rmSync(tmp, { recursive: true, force: true }); console.log(L, 'OK'); process.exit(0);

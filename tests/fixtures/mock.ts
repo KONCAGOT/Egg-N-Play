@@ -54,9 +54,11 @@ export const mockFetch: typeof fetch = async (input) => {
   if (u.host === 'meta.fabricmc.net') {
     if (p.endsWith('/game')) return json([{ version: '26.5-snapshot-1', stable: false }, { version: '26.4.1', stable: true }, { version: '26.3', stable: true }]);
     if (p.endsWith('/installer')) return json([{ version: '1.1.1', stable: true }]);
-    if (p.endsWith('/server/jar')) return file(REAL.vanilla);
+    if (p.endsWith('/server/json')) return json({ mainClass: 'net.minecraft.bundler.Main', libraries: [{ name: 'org.ow2.asm:asm:9.9', url: 'https://maven.fabricmc.net/', sha256: hash(REAL.installer, 'sha256') }, { name: 'net.fabricmc:fabric-loader:0.20.1', url: 'https://maven.fabricmc.net/' }] });
     return json([{ loader: { version: '0.20.1', stable: true } }, { loader: { version: '0.19.5', stable: false } }]);
   }
+  // The starter is the game itself here, so it opens. Its real layout is checked in net_java.rs.
+  if (u.host === 'maven.fabricmc.net') { const f = p.includes('/fabric-installer/') ? REAL.vanilla : REAL.installer; return p.endsWith('.sha256') ? new Response(hash(f, 'sha256')) : p.endsWith('.jar') ? file(f) : new Response('no', { status: 404 }); }
   if (u.host === 'fill.papermc.io') {
     if (p.endsWith('/builds')) return json([{ id: 41, channel: 'STABLE', downloads: { 'server:default': { name: 'paper.jar', url: 'https://fill-data.papermc.io/v1/objects/x/paper.jar', size: statSync(REAL.vanilla).size, checksums: { sha256: hash(REAL.vanilla, 'sha256') } } } }, { id: 42, channel: 'BETA', downloads: { 'server:default': { name: 'paper.jar', url: 'https://fill-data.papermc.io/v1/objects/x/paper.jar', checksums: { sha256: hash(REAL.vanilla, 'sha256') } } } }]);
     return json({ project: { id: 'paper', name: 'Paper' }, versions: { '26.3': ['26.3', '26.3-rc-1'], '26.2': ['26.2'], '1.21': ['1.21.11', '1.21.1'] } });

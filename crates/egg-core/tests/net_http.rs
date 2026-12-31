@@ -97,7 +97,7 @@ async fn text_time_limit() {
     assert_eq!((http.text("https://a.test/half", Duration::ZERO).await.unwrap(), http.offline()), ("old".into(), true));
     assert!(start.elapsed() < Duration::from_secs(4));
     let normal = Limits::default();
-    assert_eq!((normal.text, normal.stall), (Duration::from_secs(20), Duration::from_secs(45)));
+    assert_eq!((normal.text, normal.stall), (Duration::from_secs(20), Duration::from_secs(20)));
 }
 
 #[tokio::test]
@@ -166,6 +166,62 @@ async fn silence_and_cancel() {
     assert_eq!(site.hits("/a.test/f"), 4);
 }
 
+/// A connection that is cut every 100 KB. `ranges`: the site can go on from a place. `lie`: what it sends after that is another file.
+async fn cut_site(body: Vec<u8>, ranges: bool, lie: bool) -> (String, Arc<Mutex<Vec<usize>>>) {
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    let l = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let (base, asked) = (format!("http://{}", l.local_addr().unwrap()), Arc::<Mutex<Vec<usize>>>::default());
+    let list = asked.clone();
+    tokio::spawn(async move {
+        while let Ok((mut s, _)) = l.accept().await {
+            let (mut head, mut b) = (String::new(), [0u8; 4096]);
+            while !head.contains("\r\n\r\n") { let n = s.read(&mut b).await.unwrap(); if n == 0 { break; } head += &String::from_utf8_lossy(&b[..n]); }
+            let from: usize = head.to_lowercase().split("range: bytes=").nth(1).map_or(0, |t| t.split('-').next().unwrap().parse().unwrap());
+            list.lock().unwrap().push(from);
+            let from = if ranges { from } else { 0 };
+            let mut rest = body[from..].to_vec();
+            if lie && from > 0 { rest.fill(b'x'); }
+            let first = if from > 0 { format!("HTTP/1.1 206 Partial Content\r\ncontent-range: bytes {from}-{}/{}\r\n", body.len() - 1, body.len()) } else { "HTTP/1.1 200 OK\r\n".into() };
+            s.write_all(format!("{first}content-length: {}\r\n\r\n", rest.len()).as_bytes()).await.unwrap();
+            let _ = s.write_all(&rest[..rest.len().min(100_000)]).await;
+            let _ = s.shutdown().await;
+        }
+    });
+    (base, asked)
+}
+#[tokio::test]
+async fn a_bad_connection_goes_on_from_where_it_was() {
+    let body: Vec<u8> = (0..650_000u32).map(|n| (n * 7 % 251) as u8).collect();
+    let sum = sha256(&body);
+    let get = async |ranges, lie, sum: Option<&str>| {
+        let (base, asked) = cut_site(body.clone(), ranges, lie).await;
+        let tmp = tempfile::tempdir().unwrap();
+        let http = Http::new(tmp.path().join("cache"), "x").unwrap().with_base(&base);
+        let seen: Arc<Mutex<Vec<(u64, u64)>>> = Arc::default();
+        let s = seen.clone();
+        let p: OnProgress = Arc::new(move |p| s.lock().unwrap().push((p.done.unwrap(), p.total.unwrap())));
+        let r = http.download("https://a.test/f", &tmp.path().join("d/f"), Download { checksum: sum.map(|s| Checksum::new(Algorithm::Sha256, s)), on_progress: Some(&p), ..Default::default() }).await;
+        let files = names(&tmp.path().join("d"));
+        let got = std::fs::read(tmp.path().join("d/f")).ok();
+        let (asked, seen) = (asked.lock().unwrap().clone(), seen.lock().unwrap().clone());
+        (r.map_err(|e| e.code), files, got, asked, seen)
+    };
+    let (r, files, got, asked, seen) = get(true, false, Some(&sum)).await;
+    assert_eq!((r, files), (Ok(()), vec!["f".to_owned()]));
+    assert!(got.unwrap() == body);
+    assert_eq!(asked, [0, 100_000, 200_000, 300_000, 400_000, 500_000, 600_000]);
+    assert!(seen.windows(2).all(|w| w[0].0 < w[1].0) && seen.iter().all(|s| s.1 == 650_000), "the bar never goes back: {seen:?}");
+    // The site sends it whole every time: a few tries and it ends.
+    let (r, files, _, asked, _) = get(false, false, Some(&sum)).await;
+    assert!(r.is_err() && files.is_empty() && asked.len() <= 5, "{asked:?}");
+    // Pieces of another file never pass, and it ends too.
+    let (r, files, _, asked, _) = get(true, true, Some(&sum)).await;
+    assert_eq!((r.unwrap_err().as_str(), files.len()), ("badChecksum", 0));
+    assert!(asked.len() <= 24, "{asked:?}");
+    // Without a checksum nobody could tell if the pieces fit.
+    let (r, _, _, asked, _) = get(true, false, None).await;
+    assert!(r.is_err()); assert_eq!(asked, [0, 0, 0]);
+}
 #[tokio::test]
 async fn redirects_never_leave_https() {
     let tmp = tempfile::tempdir().unwrap();

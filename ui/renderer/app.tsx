@@ -41,6 +41,7 @@ function Farm(p: { go: (x: Page) => void }) {
         <div class="plot-sign">
           <div class="plot-top"><h3 title={v.name}>{v.name}</h3><StateTag v={v} /></div>
           <div>{tr.typeName[v.type]} {v.mcVersion}<Facts of={[v.state === 'online' ? tr.fill(tr.home.players, { n: v.stats.players.length, max: v.maxPlayers }) : tr.crop[v.state], tr.fill(tr.home.portLine, { port: v.port })]} /></div>
+          {v.whitelistLost && <p class="warnline bad">{tr.players.lost.title}</p>}
           <div class="row">{v.state === 'stopped' || v.state === 'error' ? <Button kind="go" disabled={v.busy} onClick={() => act.start(v)}>{tr.actions.start}</Button> : <Button kind="stop" disabled={v.state === 'stopping'} onClick={() => act.stop(v)}>{tr.actions.stop}</Button>}<Button onClick={() => p.go({ at: 'server', id: v.id })}>{tr.home.manage}</Button></div>
         </div></article>)}
         <button type="button" class="plot free" onClick={() => setWiz(true)}><Crop state="stopped" crop={0} scale={4} /><span>{tr.home.emptyPlot}</span></button>

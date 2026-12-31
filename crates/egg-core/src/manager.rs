@@ -20,6 +20,7 @@ use crate::{
     java::JavaManager,
     jsstr::{js_num_text, js_number, js_round, js_trim, json_number, locale_compare, to_fixed1, utf16_len, Lang},
     jvm::{aikar_flags, validate_jvm_args},
+    log4shell,
     mcversion::{compare_versions, is_release},
     native::{self, CpuMeter, Job},
     ping::parse_address,
@@ -38,7 +39,7 @@ use std::{
 };
 use tokio::{runtime::Handle, sync::{mpsc, oneshot, watch}, time::{interval_at, MissedTickBehavior}};
 
-pub use install::FolderInfo;
+pub use install::{FolderInfo, ImportRequest};
 pub use content::{Found, Players};
 
 /// Moves a file or folder to the Recycle Bin.
@@ -81,6 +82,10 @@ pub struct ServerView {
     /// The same as a real port, or 0.
     #[serde(skip)] pub port: u16,
     pub lan: Option<String>, pub public_address: String, pub upnp: bool, pub door: Door, pub java_major: Value, pub error: Option<AppError>, pub findings: Vec<Finding>,
+    /// Its maker never closed Log4Shell in it. This app does it when it starts.
+    #[serde(rename = "oldLog", skip_serializing_if = "std::ops::Not::not")] pub old_log: bool,
+    /// Anybody may come in, and nobody chose it.
+    #[serde(rename = "whitelistLost", skip_serializing_if = "std::ops::Not::not")] pub whitelist_lost: bool,
 }
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -130,6 +135,9 @@ async fn bind_at(ip: &str, port: f64) -> Result<Bind> {
 }
 /// What must be the same for a running server not to need a restart.
 fn fingerprint(m: &Meta) -> Vec<Value> { ["ramMin", "ramMax", "jvmArgs", "aikar", "launch"].map(|k| field(m, k)).into() }
+/// Version 1.0.0 forgot what was chosen for servers from 1.7.10 to 1.13, the whitelist too, and left this list empty.
+/// True until somebody decides about the whitelist.
+fn settings_lost(m: &Meta) -> bool { m.0.get("settingsLost").and_then(Value::as_bool).unwrap_or_else(|| texts(m, "supportedKeys").is_empty()) }
 /// Which of the two moved settings this version keeps as game rules.
 fn rule_keys(m: &Meta) -> Vec<&'static str> {
     let mc = m.str("mcVersion");
@@ -191,7 +199,8 @@ impl Entry {
             id: self.id.clone(), name: m.str("name").into(), kind: field(m, "type"), mc_version: field(m, "mcVersion"), build: field(m, "build"), crop: field(m, "crop"), dir: self.dir.to_string_lossy().into_owned(),
             state: self.proc.state(), busy: st.busy.is_some(), restart_needed: self.restart_needed(&st), stats: st.stats.clone(), max_players: json_number(p.get("max-players").and_then(Value::as_str).map_or(20.0, js_number)),
             ram_min: field(m, "ramMin"), ram_max: field(m, "ramMax"), lan: lan_address(&ip, port), ip, written_port: json_number(port), port: if port.fract() == 0.0 { port as u16 } else { 0 },
-            public_address: m.str("publicAddress").into(), upnp: m.flag("upnp"), door: st.door.clone(), java_major: field(m, "javaMajor"), error: st.error.clone(), findings: st.findings.clone(),
+            public_address: m.str("publicAddress").into(), upnp: m.flag("upnp"), door: st.door.clone(), java_major: field(m, "javaMajor"), error: st.error.clone(), findings: st.findings.clone(), old_log: m.typed::<ServerType>("type").is_ok_and(|k| !log4shell::fixed_by_its_maker(k, m.str("mcVersion"), m.str("build"))),
+            whitelist_lost: settings_lost(m) && p.get("white-list").and_then(Value::as_str) != Some("true"),
         })
     }
 }
@@ -412,7 +421,9 @@ impl Manager {
             let (mut file, supported, mut new) = (e.props().await?, texts(&m, "supportedKeys"), vec![]);
             for (k, v) in props {
                 let (def, v) = (prop_def(k), v.as_str().ok_or_else(|| AppError::unexpected(format!("{k} is not a text")))?);
-                if def.is_some() && !supported.contains(k) { return Err(AppError::new("unsupportedKey").with("key", k.as_str()).with("version", m.str("mcVersion"))); }
+                // Every version has a whitelist, so it can be closed before the rest is known again.
+                let known = supported.contains(k) || (supported.is_empty() && k == "white-list");
+                if def.is_some() && !known { return Err(AppError::new("unsupportedKey").with("key", k.as_str()).with("version", m.str("mcVersion"))); }
                 validate_prop(k, v)?;
                 new.push((k, def.map_or_else(|| v.into(), |d| to_file_value(d, v, file.get(k)))));
             }
@@ -426,9 +437,17 @@ impl Manager {
                 atomic_write(&e.props_file(), file.to_string()).await?;
             }
             if pending != before { m.set("pending", pending); }
+            if props.contains_key("white-list") && settings_lost(&m) { m.set("settingsLost", false); }
         }
         e.edit(&disk, |old| *old = m).await?;
         if patch.rules.is_some() && e.proc.state() == ServerState::Online { Self::send_rules(&e); }
+        self.changed(id);
+        Ok(())
+    }
+    /// The person knows that anybody can come in, and wants it so.
+    pub async fn leave_open(&self, id: &str) -> Result<()> {
+        let e = self.entry(id)?;
+        { let disk = e.disk().await?; if settings_lost(&e.meta()) { e.edit(&disk, |m| m.set("settingsLost", false)).await?; } }
         self.changed(id);
         Ok(())
     }
@@ -450,7 +469,8 @@ impl Manager {
             validate_prop(d.key, &from_file_value(d, v))?;
         }
         atomic_write(&e.props_file(), p.to_string()).await?;
-        e.edit(&disk, |m| m.set("pending", json!({}))).await?;
+        let decided = p.get("white-list") != known.get("white-list");
+        e.edit(&disk, |m| { m.set("pending", json!({})); if decided && settings_lost(m) { m.set("settingsLost", false); } }).await?;
         self.changed(id);
         Ok(())
     }

@@ -205,7 +205,7 @@ impl Real {
         fs::write(ext.path().join("user_jvm_args.txt"), "# nota\n-Xmx3G -XX:+UseZGC\n").unwrap();
         let info = serde_json::to_value(f.m.inspect_folder(ext.path()).await.unwrap()).unwrap();
         assert_eq!([&info["type"], &info["mcVersion"], &info["build"], &info["eula"]], [&json!("forge"), &json!("26.3"), &json!("66.1.13"), &json!(false)]);
-        let d = f.made(f.m.import_folder(ext.path(), "Importado", ServerType::Forge, "26.3", "66.1.13", true)).await;
+        let d = f.made(f.m.import_folder(ext.path(), serde_json::from_value(json!({"name": "Importado", "type": "forge", "mcVersion": "26.3", "build": "66.1.13", "eula": true, "trust": true, "keepArguments": false})).unwrap())).await;
         let s = f.m.settings(&d).await.unwrap();
         assert_eq!((s.ram_max, s.jvm_args), (json!(3072), json!("-XX:+UseZGC")));
         assert!(!ext.path().join("granja.json").exists());

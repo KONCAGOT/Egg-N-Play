@@ -1,9 +1,10 @@
 //! Where each kind of server comes from: its versions, its builds and how it is installed.
 use crate::error::{AppError, At, Result};
-use crate::fsutil::read_names;
-use crate::http::{field, js_text, odd, Algorithm, Checksum, Download, Http, FRESH};
+use crate::fsutil::{read_names, read_zip_texts, write_jar};
+use crate::http::{field, js_text, no_checksum, odd, Algorithm, Checksum, Download, Http, FRESH};
 use crate::jsstr::{encode_uri_component, js_number, js_trim, is_js_space, utf16_len, utf16_slice};
-use crate::mcversion::{before, compare_versions, fallback_java, is_release, neoforge_to_mc};
+use crate::log4shell;
+use crate::mcversion::{compare_versions, fallback_java, is_release, neoforge_to_mc};
 use crate::native::Job;
 use crate::types::{BuildInfo, CancellationToken, GameVersion, LaunchSpec, OnProgress, Progress, ServerType};
 use serde_json::Value;
@@ -22,6 +23,7 @@ pub const FORGE_MAVEN: &str = "https://maven.minecraftforge.net/net/minecraftfor
 pub const NEO_VERSIONS: &str = "https://maven.neoforged.net/api/maven/versions/releases/net/neoforged/neoforge";
 pub const NEO_MAVEN: &str = "https://maven.neoforged.net/releases/net/neoforged/neoforge";
 pub const FABRIC: &str = "https://meta.fabricmc.net/v2/versions";
+pub const FABRIC_MAVEN: &str = "https://maven.fabricmc.net";
 pub const PAPER: &str = "https://fill.papermc.io/v3/projects/paper";
 pub const PURPUR: &str = "https://api.purpurmc.org/v2/purpur";
 
@@ -70,23 +72,6 @@ pub async fn required_java(http: &Http, mc: &str) -> u32 {
 pub async fn starts_without_eula(http: &Http, mc: &str) -> bool {
     if is_release(mc) { return compare_versions(mc, "1.7.10").is_lt(); }
     mojang_details(http, mc).await.is_ok_and(|d| { let day = field(&d, "releaseTime"); !day.is_empty() && day < EULA_DAY })
-}
-
-/// What Mojang asks for in servers whose Log4j can be made to run code from a chat message (CVE-2021-44228).
-/// <https://www.minecraft.net/article/important-message--security-vulnerability-java-edition>
-const LOG_1_7: (&str, &str) = ("4bb89a97a66f350bc9f73b3ca8509632682aea2e", "log4j2_17-111.xml");
-const LOG_1_12: (&str, &str) = ("02937d122c86ce73319ef9975b58896fc1b491d1", "log4j2_112-116.xml");
-/// The file and the Java arguments that close that hole in this version. The other kinds of server fixed it in their own builds.
-pub fn safe_log(kind: ServerType, mc: &str) -> (Option<(&'static str, &'static str)>, Vec<String>) {
-    if before(mc, "1.7") || !before(mc, "1.18.1") { return (None, vec![]); }
-    let file = match kind { ServerType::Vanilla if before(mc, "1.12") => Some(LOG_1_7), ServerType::Vanilla if before(mc, "1.17") => Some(LOG_1_12), _ => None };
-    let mut args = vec!["-Dlog4j2.formatMsgNoLookups=true".to_owned()];
-    if let Some((_, name)) = file { args.push(format!("-Dlog4j.configurationFile={name}")); }
-    (file, args)
-}
-pub async fn fetch_safe_log(http: &Http, dir: &Path, (sum, name): (&str, &str), signal: &CancellationToken) -> Result<()> {
-    if dir.join(name).exists() { return Ok(()); }
-    http.download(&format!("https://launcher.mojang.com/v1/objects/{sum}/{name}"), &dir.join(name), Download { checksum: Some(Checksum::new(Algorithm::Sha1, sum)), size: None, note: None, signal: Some(signal), on_progress: None, stage: "" }).await
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -138,7 +123,7 @@ pub async fn versions(http: &Http, kind: ServerType, snapshots: bool) -> Result<
 }
 
 pub async fn builds(http: &Http, kind: ServerType, mc: &str) -> Result<Vec<BuildInfo>> {
-    let info = |id: &str, stable: bool, best: Option<&str>| BuildInfo { stable, recommended: Some(best == Some(id)), id: id.into() };
+    let info = |id: &str, stable: bool, best: Option<&str>| BuildInfo { stable, recommended: Some(best == Some(id)), old_log: !log4shell::fixed_by_its_maker(kind, mc, id), id: id.into() };
     Ok(match kind {
         ServerType::Vanilla => vec![info(mc, true, Some(mc))],
         ServerType::Forge => {
@@ -159,7 +144,7 @@ pub async fn builds(http: &Http, kind: ServerType, mc: &str) -> Result<Vec<Build
         }
         ServerType::Fabric => {
             let all = http.json(&format!("{FABRIC}/loader/{}", encode_uri_component(mc)), FRESH).await?;
-            let all: Vec<_> = list(&all, "loader")?.iter().filter_map(|v| v.get("loader")).collect();
+            let all: Vec<_> = list(&all, "loader")?.iter().filter_map(|v| v.get("loader")).filter(|v| compare_versions(field(v, "version"), log4shell::FABRIC_FIXED).is_ge()).collect();
             let best = all.iter().find(|v| flag(v, "stable")).map(|v| field(v, "version"));
             all.iter().map(|v| info(field(v, "version"), flag(v, "stable"), best)).collect()
         }
@@ -215,26 +200,81 @@ pub async fn install(ctx: &InstallContext<'_>, kind: ServerType) -> Result<Launc
             let all = http.json(&format!("{FABRIC}/installer"), FRESH).await?;
             let all = list(&all, "installer")?;
             let installer = field(all.iter().find(|v| flag(v, "stable")).or(all.first()).ok_or_else(|| odd("installer"))?, "version");
-            // Fabric does not publish a checksum for this jar because it builds it on request.
-            get(&format!("{FABRIC}/loader/{}/{build}/{installer}/server/jar", encode_uri_component(mc)), "fabric-server-launch.jar", None, None, format!("Fabric {build}")).await
+            install_fabric(ctx, installer).await
         }
         ServerType::Paper => {
             let all = paper_builds(http, mc).await?;
             let file = list(&all, "builds")?.iter().find(|b| b.get("id").map(id).as_deref() == Some(build)).and_then(|b| b.get("downloads")?.get("server:default")).ok_or_else(|| gone(format!("{mc} / {build}")))?;
-            let sum = file.get("checksums").map(|c| field(c, "sha256")).filter(|s| !s.is_empty()).map(|s| Checksum::new(Algorithm::Sha256, s)).ok_or_else(|| odd("sha256"))?;
+            let sum = file.get("checksums").map(|c| field(c, "sha256")).filter(|s| !s.is_empty()).map(|s| Checksum::new(Algorithm::Sha256, s)).ok_or_else(|| no_checksum(field(file, "url")))?;
             get(field(file, "url"), "server.jar", Some(sum), file.get("size").and_then(Value::as_u64), format!("Paper {build}")).await
         }
         ServerType::Purpur => {
             let info = http.json(&format!("{PURPUR}/{mc}/{build}"), FRESH).await?;
-            let sum = Some(field(&info, "md5")).filter(|s| !s.is_empty()).map(|s| Checksum::new(Algorithm::Md5, s)).ok_or_else(|| odd("md5"))?;
+            let sum = Some(field(&info, "md5")).filter(|s| !s.is_empty()).map(|s| Checksum::new(Algorithm::Md5, s)).ok_or_else(|| no_checksum(&format!("Purpur {build}")))?;
             get(&format!("{PURPUR}/{mc}/{build}/download"), "server.jar", Some(sum), None, format!("Purpur {build}")).await
         }
     }
 }
 
+/// The name of a file or a version that is about to be part of a path.
+fn plain(s: &str) -> bool { !s.is_empty() && !s.starts_with('.') && !s.contains("..") && s.bytes().all(|b| b.is_ascii_alphanumeric() || b"._+-".contains(&b)) }
+/// "group:name:version[:classifier]" as the path that every Maven repository uses.
+fn maven_path(name: &str) -> Option<String> {
+    let v: Vec<&str> = name.split(':').collect();
+    if !(3..=4).contains(&v.len()) || !v.iter().all(|p| plain(p)) { return None; }
+    Some(format!("{}/{1}/{2}/{1}-{2}{3}.jar", v[0].replace('.', "/"), v[1], v[2], v.get(3).map(|c| format!("-{c}")).unwrap_or_default()))
+}
+/// Fabric's site gives a starter without checksum, and that starter downloads the rest without looking at it. So the same files are
+/// put here one by one, each with the checksum that Fabric and Mojang publish: the starter finds them and downloads nothing.
+async fn install_fabric(ctx: &InstallContext<'_>, installer: &str) -> Result<LaunchSpec> {
+    let InstallContext { http, mc, build, dir, .. } = *ctx;
+    if !plain(mc) || !plain(build) || !plain(installer) { return Err(gone(format!("{mc} / {build}"))); }
+    let get = async |url: &str, file: String, checksum: Checksum, size: Option<u64>, note: &str| {
+        let to = dir.join(&file);
+        if let Some(up) = to.parent() { tokio::fs::create_dir_all(up).await.at(up)?; }
+        http.download(url, &to, Download { checksum: Some(checksum), size, note: Some(note.into()), signal: Some(ctx.signal), on_progress: Some(ctx.on_progress), stage: "" }).await
+    };
+    let parts = http.json(&format!("{FABRIC}/loader/{}/{build}/server/json", encode_uri_component(mc)), FRESH).await?;
+    let (main, note) = (field(&parts, "mainClass"), format!("Fabric {build}"));
+    if main.is_empty() || main.contains(char::is_whitespace) { return Err(odd("mainClass")); }
+    let (mut class_path, mut starter) = (Vec::new(), None);
+    for l in list(parts.get("libraries").unwrap_or(&Value::Null), "libraries")? {
+        let (name, site) = (field(l, "name"), field(l, "url").trim_end_matches('/'));
+        let path = maven_path(name).filter(|_| site.starts_with("https://")).ok_or_else(|| odd("libraries"))?;
+        let url = format!("{site}/{path}");
+        // The list has the checksums of nearly all. The rest have it next to the file.
+        let said = [(Algorithm::Sha512, "sha512"), (Algorithm::Sha256, "sha256"), (Algorithm::Sha1, "sha1")].into_iter().find(|(_, k)| !field(l, k).is_empty()).map(|(a, k)| Checksum::new(a, field(l, k)));
+        let sum = match said { Some(s) => s, None => maven_checksum(http, &url).await? };
+        get(&url, format!("libraries/{path}"), sum, l.get("size").and_then(Value::as_u64), &note).await?;
+        if name.starts_with("net.fabricmc:fabric-loader:") {
+            let texts = read_zip_texts(&dir.join("libraries").join(&path), |n| n == "META-INF/MANIFEST.MF").await?;
+            starter = texts.values().next().and_then(|t| t.lines().find_map(|l| l.strip_prefix("Main-Class:"))).map(|v| v.trim().to_owned());
+        }
+        class_path.push(format!("../../libraries/{path}"));
+    }
+    let server = mojang_details(http, mc).await?.get("downloads").and_then(|d| d.get("server")).cloned().ok_or_else(|| AppError::new("noServerJar").with("version", mc))?;
+    get(field(&server, "url"), format!(".fabric/server/{mc}-server.jar"), Checksum::new(Algorithm::Sha1, field(&server, "sha1")), server.get("size").and_then(Value::as_u64), &format!("Minecraft {mc}")).await?;
+    let manifest = manifest(&[("Manifest-Version", "1.0"), ("Main-Class", &starter.ok_or_else(|| odd("Main-Class"))?), ("Class-Path", &class_path.join(" "))]);
+    write_jar(&dir.join(format!(".fabric/server/fabric-loader-server-{build}-minecraft-{mc}.jar")), false, vec![("META-INF/MANIFEST.MF".into(), manifest), ("fabric-server-launch.properties".into(), format!("launch.mainClass={main}\n"))]).await?;
+    let (url, file) = (format!("{FABRIC_MAVEN}/net/fabricmc/fabric-installer/{installer}/fabric-installer-{installer}-server.jar"), "fabric-server-launch.jar");
+    get(&url, file.into(), maven_checksum(http, &url).await?, None, &note).await?;
+    write_jar(&dir.join(file), true, vec![("install.properties".into(), format!("fabric-loader-version={build}\ngame-version={mc}"))]).await?;
+    Ok(LaunchSpec::Jar { file: file.into() })
+}
+/// Java reads lines of up to 72 bytes. The rest goes in the next ones, after a space.
+fn manifest(lines: &[(&str, &str)]) -> String {
+    let mut out = String::new();
+    for (k, v) in lines {
+        let (line, mut width) = (format!("{k}: {v}"), 0);
+        for c in line.chars() { if width + c.len_utf8() > 70 { out.push_str("\r\n "); width = 1; } out.push(c); width += c.len_utf8(); }
+        out.push_str("\r\n");
+    }
+    out + "\r\n"
+}
+
 /// Reads the checksum that a Maven repository publishes next to each file.
 async fn maven_checksum(http: &Http, url: &str) -> Result<Checksum> {
-    let mut why = odd("checksum");
+    let mut why = no_checksum(url);
     for (algorithm, end) in [(Algorithm::Sha256, "sha256"), (Algorithm::Sha1, "sha1")] {
         let t = match http.text(&format!("{url}.{end}"), Duration::ZERO).await { Ok(t) => t, Err(e) => { why = e; continue; } };
         let v = js_trim(&t).split(is_js_space).next().unwrap_or("");

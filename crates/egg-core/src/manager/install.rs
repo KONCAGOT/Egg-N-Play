@@ -12,10 +12,14 @@ use crate::{
     process::StartOptions,
     providers::{find_launch, install, starts_without_eula, required_java, run_hidden, InstallContext},
     settings::PropKind,
+    trust,
     types::LaunchSpec,
 };
 use std::sync::LazyLock;
 
+/// Every version has many more.
+const FEW_SETTINGS: usize = 10;
+const LEARN_WORLD: &str = "egg-n-play-temporal";
 const FIRST_RUN_LIMIT: Duration = Duration::from_secs(6 * 60);
 static OLD_FORGE: LazyLock<JsRe> = LazyLock::new(|| JsRe::new(r"^forge-(\d+(?:\.\d+)+)-(\d+(?:\.\d+)+).*\.jar$"));
 static INSTALLER: LazyLock<JsRe> = LazyLock::new(|| JsRe::ignore_case("installer"));
@@ -29,7 +33,17 @@ static XMX: LazyLock<JsRe> = LazyLock::new(|| JsRe::new(r"^-Xmx(\d+)([MGmg])$"))
 /// What a folder made without this app seems to be.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
-pub struct FolderInfo { #[serde(rename = "type")] pub kind: Option<ServerType>, pub mc_version: String, pub build: String, pub eula: bool, pub name: String }
+pub struct FolderInfo { #[serde(rename = "type")] pub kind: Option<ServerType>, pub mc_version: String, pub build: String, pub eula: bool, pub name: String,
+    /// What it asks Java for that is not usual.
+    pub arguments: Vec<String> }
+/// What the person answered about a server made by somebody else.
+#[derive(Debug, Clone, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ImportRequest { pub name: String, #[serde(rename = "type")] pub kind: ServerType, pub mc_version: String, pub build: String, pub eula: bool,
+    /// The person trusts whoever made it. Its programs and mods will run in this PC.
+    pub trust: bool,
+    /// Keep also the arguments that are not usual.
+    pub keep_arguments: bool }
 
 struct Installed { launch: LaunchSpec, java_major: u32, supported: Vec<String> }
 fn names_in(dir: &Path) -> Vec<String> { read_names(dir).unwrap_or_default().into_iter().map(|n| n.0).collect() }
@@ -51,6 +65,15 @@ fn user_args(file: &str) -> Vec<String> {
     let lines: Vec<&str> = file.split(['\n', '\r', '\u{2028}', '\u{2029}']).filter(|l| !js_trim(l).starts_with('#')).collect();
     split_args(&lines.join("\n"))
 }
+/// Only what is really an argument, with those of two words written as one.
+fn asked_args(file: &str) -> Vec<String> {
+    let mut out: Vec<String> = vec![];
+    for a in user_args(file) {
+        if a.starts_with(['-', '@']) { out.push(a); continue; }
+        if let Some(last) = out.last_mut().filter(|l| ["--add-opens", "--add-exports", "--add-modules", "--add-reads", "--patch-module", "--enable-native-access", "--module-path"].contains(&l.as_str())) { *last = format!("{last}={a}"); }
+    }
+    out
+}
 
 impl Manager {
     /// Downloads and installs a server into a folder, then lets that exact version write its own default settings.
@@ -71,7 +94,7 @@ impl Manager {
     /// the settings-only option instead. The person has already accepted the EULA at this point.
     async fn learn_settings(dir: &Path, mc: &str, launch: &LaunchSpec, java: &Path, cancel: &CancellationToken) -> Result<String> {
         let (file, eula) = (dir.join("server.properties"), dir.join("eula.txt"));
-        let mut args = build_args(512.0, 1024.0, false, "", launch);
+        let mut args = build_args(512.0, 1024.0, false, "", vec![], launch);
         remove_tree(&eula).await?;
         let mut out = run_hidden(java, &args, dir, cancel, FIRST_RUN_LIMIT).await?.output;
         if !file.exists() && at_least(mc, "1.16") {
@@ -79,15 +102,24 @@ impl Manager {
             args.push("--initSettings".into());
             out = run_hidden(java, &args, dir, cancel, FIRST_RUN_LIMIT).await?.output;
         }
+        // Forge from 1.12.2 to 1.15 asks for the EULA first too, and has no such option: it has to open. If it was closing for another reason, that says why.
+        if !file.exists() && !at_least(mc, "1.16") {
+            tokio::fs::write(&eula, "eula=true\n").await.at(&eula)?;
+            return Self::learn_by_running(dir, mc, launch, java, cancel).await;
+        }
         if !file.exists() { let n = utf16_len(&out); return Err(AppError::new("firstRunFailed").with("version", mc).detail(utf16_slice(&out, n.saturating_sub(3000), n))); }
-        file_text(&file).await.ok_or_else(|| AppError::new("firstRunFailed").with("version", mc))
+        let text = file_text(&file).await.ok_or_else(|| AppError::new("firstRunFailed").with("version", mc))?;
+        if Properties::parse(&text).keys().len() >= FEW_SETTINGS { return Ok(text); }
+        // From 1.7.10 to 1.13 it leaves an empty file, and writes its settings only when it really opens. The person has accepted the EULA.
+        tokio::fs::write(&eula, "eula=true\n").await.at(&eula)?;
+        Self::learn_by_running(dir, mc, launch, java, cancel).await
     }
-    /// Servers from before the EULA question open at once. This one opens only for this PC, on a free port, and closes as soon as it is ready.
+    /// Old servers have no other way to say their settings. This one opens only for this PC, on a free port and with a world of its own, and closes as soon as it is ready.
     async fn learn_by_running(dir: &Path, mc: &str, launch: &LaunchSpec, java: &Path, cancel: &CancellationToken) -> Result<String> {
         let (file, port) = (dir.join("server.properties"), suggest_port(&[], 45_565).await);
-        atomic_write(&file, format!("server-ip=127.0.0.1\nserver-port={port}\nonline-mode=false\n")).await?;
+        atomic_write(&file, format!("server-ip=127.0.0.1\nserver-port={port}\nonline-mode=false\nlevel-name={LEARN_WORLD}\n")).await?;
         let (job, (server, _events)) = (native::Job::new(), ServerProcess::new());
-        server.start(StartOptions { java: java.into(), args: build_args(512.0, 1024.0, false, "", launch), cwd: dir.into() }, &job).await?;
+        server.start(StartOptions { java: java.into(), args: build_args(512.0, 1024.0, false, "", vec![], launch), cwd: dir.into() }, &job).await?;
         let until = Instant::now() + FIRST_RUN_LIMIT;
         while server.running() && server.state() != ServerState::Online && !cancel.is_cancelled() && Instant::now() < until { tokio::time::sleep(Duration::from_millis(100)).await; }
         let ready = server.state() == ServerState::Online;
@@ -95,9 +127,10 @@ impl Manager {
         if cancel.is_cancelled() { return Err(AppError::cancelled()); }
         let failed = || { let out = server.lines().into_iter().map(|l| l.text).collect::<Vec<_>>().join("\n"); let n = utf16_len(&out); AppError::new("firstRunFailed").with("version", mc).detail(utf16_slice(&out, n.saturating_sub(3000), n)) };
         let mut p = Properties::parse(&file_text(&file).await.ok_or_else(failed)?);
-        if !ready && p.keys().len() < 6 { return Err(failed()); }
-        // The world of this first run was never asked for.
-        remove_tree(&dir.join(p.get("level-name").filter(|n| safe_name(n) == **n).unwrap_or("world"))).await?;
+        if p.keys().len() < FEW_SETTINGS { return Err(failed()); }
+        // The world of this first run was never asked for. It has its own name, so a world that somebody brought is never touched. Paper makes three folders.
+        for end in ["", "_nether", "_the_end"] { remove_tree(&dir.join(format!("{LEARN_WORLD}{end}"))).await?; }
+        p.set("level-name", "world");
         p.set("server-ip", ""); p.set("server-port", &DEFAULT_PORT.to_string()); p.set("online-mode", "true");
         let text = p.to_string();
         atomic_write(&file, text.clone()).await?;
@@ -201,6 +234,7 @@ impl Manager {
         }
         atomic_write(&e.props_file(), mine.to_string()).await?;
         e.edit(&disk, |m| {
+            if settings_lost(m) { m.set("settingsLost", true); }
             m.set("rules", rules);
             m.set("mcVersion", mc); m.set("build", build); m.set("launch", json!(inst.launch)); m.set("javaMajor", inst.java_major); m.set("supportedKeys", inst.supported); m.set("pending", json!({}));
         }).await?;
@@ -265,35 +299,45 @@ impl Manager {
             if fabric { kind = Some(ServerType::Fabric); }
             if kind.is_none() && !mc.is_empty() { kind = Some(ServerType::Vanilla); }
         }
-        Ok(FolderInfo { kind, mc_version: mc, build, eula: run::eula_accepted(dir), name: base_name(dir) })
+        let mut arguments: Vec<String> = asked_args(&file_text(&dir.join("user_jvm_args.txt")).await.unwrap_or_default()).into_iter().filter(|a| !trust::is_usual(a)).collect();
+        if let Some(LaunchSpec::Args { file }) = kind.and_then(|k| find_launch(dir, k, cfg!(windows))) { arguments.extend(trust::intruders(&file_text(&dir.join(file)).await.unwrap_or_default())); }
+        Ok(FolderInfo { kind, mc_version: mc, build, eula: run::eula_accepted(dir), name: base_name(dir), arguments })
     }
 
-    pub fn import_folder(self: &Arc<Self>, source: &Path, name: &str, kind: ServerType, mc: &str, build: &str, eula: bool) -> Result<String> {
-        let name = self.check_name(name, None)?;
-        if !eula { return Err(AppError::new("eulaNeeded")); }
+    pub fn import_folder(self: &Arc<Self>, source: &Path, r: ImportRequest) -> Result<String> {
+        let name = self.check_name(&r.name, None)?;
+        if !r.eula { return Err(AppError::new("eulaNeeded")); }
+        if !r.trust { return Err(AppError::new("trustNeeded")); }
         if starts_like(source, &self.d.root) { return Err(AppError::new("alreadyInFarm")); }
-        let (source, mc, build) = (source.to_path_buf(), mc.to_owned(), build.to_owned());
+        let source = source.to_path_buf();
         Ok(self.run_task("importServer", name.clone(), None, true, move |me, p, c| async move {
-            if find_launch(&source, kind, cfg!(windows)).is_none() { return Err(AppError::new("notAServer").with("path", source.to_string_lossy())); }
+            if find_launch(&source, r.kind, cfg!(windows)).is_none() { return Err(AppError::new("notAServer").with("path", source.to_string_lossy())); }
             let id = uuid::Uuid::new_v4().to_string();
             let tmp = me.temp_dir.join(&id);
-            let done = me.bring_in(&source, &tmp, &id, &name, (kind, &mc, &build), &p, &c).await;
+            let done = me.bring_in(&source, &tmp, &id, &name, &r, &p, &c).await;
             let _ = remove_tree(&tmp).await;
             done
         }).0)
     }
     #[allow(clippy::too_many_arguments)]
-    async fn bring_in(self: &Arc<Self>, source: &Path, tmp: &Path, id: &str, name: &str, (kind, mc, build): (ServerType, &str, &str), on_progress: &OnProgress, cancel: &CancellationToken) -> Result<Value> {
+    async fn bring_in(self: &Arc<Self>, source: &Path, tmp: &Path, id: &str, name: &str, r: &ImportRequest, on_progress: &OnProgress, cancel: &CancellationToken) -> Result<Value> {
+        let (kind, mc, build) = (r.kind, r.mc_version.as_str(), r.build.as_str());
         // The original folder is only read, never changed.
         copy_tree(source, tmp, Some(Arc::new(|r| skip_always(r) || r == META)), "copying", on_progress, cancel).await?;
         let launch = find_launch(tmp, kind, cfg!(windows)).ok_or_else(|| AppError::new("notAServer").with("path", source.to_string_lossy()))?;
         let file = tmp.join("server.properties");
-        let had = file_text(&file).await;
+        let had = file_text(&file).await.filter(|t| !Properties::parse(t).keys().is_empty());
+        if let (LaunchSpec::Args { file }, false) = (&launch, r.keep_arguments) {
+            let (at, text) = (tmp.join(file), file_text(&tmp.join(file)).await.unwrap_or_default());
+            if !trust::intruders(&text).is_empty() { atomic_write(&at, trust::without_intruders(&text)).await?; }
+        }
         let java_major = usable_java(required_java(&self.d.http, mc).await);
-        let java = self.d.java.ensure(java_major, on_progress, cancel).await?;
-        on_progress(Progress::stage("firstRun"));
-        remove_tree(&file).await?;
-        let fresh = match Self::learn_settings(tmp, mc, &launch, &java, cancel).await { Ok(t) => Some(t), Err(x) if cancel.is_cancelled() || had.as_ref().is_none_or(String::is_empty) => return Err(x), Err(_) => None };
+        // With its settings already there, nothing of it needs to run now.
+        let fresh = if had.is_some() { None } else {
+            let java = self.d.java.ensure(java_major, on_progress, cancel).await?;
+            on_progress(Progress::stage("firstRun"));
+            Some(Self::learn_settings(tmp, mc, &launch, &java, cancel).await?)
+        };
         let supported = Properties::parse(fresh.as_ref().or(had.as_ref()).map_or("", |s| s)).keys();
         let mut p = Properties::parse(had.as_ref().or(fresh.as_ref()).map_or("", |s| s));
         let port = p.get("server-port").map_or(f64::from(DEFAULT_PORT), js_number);
@@ -303,14 +347,17 @@ impl Manager {
         atomic_write(&file, p.to_string()).await?;
         let now = iso_now();
         atomic_write(&tmp.join("eula.txt"), "eula=true\n").await?;
-        let user = user_args(&file_text(&tmp.join("user_jvm_args.txt")).await.unwrap_or_default());
+        let user = asked_args(&file_text(&tmp.join("user_jvm_args.txt")).await.unwrap_or_default());
         let asked = user.iter().find(|a| a.starts_with("-Xmx")).and_then(|a| Some(js_number(XMX.group(a, 1)?) * if XMX.group(a, 2)?.eq_ignore_ascii_case("g") { 1024.0 } else { 1.0 }));
         let ram_max = ((native::memory().total / 1_048_576) as f64).min(asked.unwrap_or(4096.0));
-        let args: Vec<String> = user.into_iter().filter(|a| a.starts_with('-') && !a.starts_with("-Xms") && !a.starts_with("-Xmx")).collect();
+        let args: Vec<String> = user.into_iter().filter(|a| !a.starts_with("-Xms") && !a.starts_with("-Xmx") && (r.keep_arguments || trust::is_usual(a)))
+            .map(|a| if a.contains(char::is_whitespace) { format!("\"{a}\"") } else { a }).collect();
         let names = self.names.lock().await;
         let meta = json!({
             "schema": 1, "id": id, "name": name, "type": kind, "mcVersion": mc, "build": if build.is_empty() { mc } else { build }, "launch": launch, "javaMajor": java_major, "ramMin": json_number(ram_max.min(1024.0)), "ramMax": json_number(ram_max), "jvmArgs": args.join(" "), "aikar": false, "autoRestart": false,
             "backup": { "enabled": false, "everyHours": 12, "keep": 5 }, "supportedKeys": supported, "pending": {}, "rules": {}, "firstPlayers": [], "crop": self.crop(), "createdAt": now, "eulaAcceptedAt": now,
+            // A file made by hand can lack settings. The game completes it in the first start.
+            "learnKeys": fresh.is_none(),
         });
         atomic_write(&tmp.join(META), pretty(&meta)).await?;
         if cancel.is_cancelled() { return Err(AppError::cancelled()); }
@@ -326,6 +373,7 @@ mod tests {
     fn user_jvm_args_as_in_javascript() {
         assert_eq!(user_args("# nota\r\n-Xmx3G -XX:+UseZGC\r\n  # -Xms1G\n\n -Da=\"b c\" #x\n"), ["-Xmx3G", "-XX:+UseZGC", "-Da=b c", "#x"]);
         assert_eq!(user_args(""), Vec::<String>::new());
+        assert_eq!(asked_args("--add-opens java.base/java.lang=ALL-UNNAMED -Xmx3G resto\n@otro.txt #x\n"), ["--add-opens=java.base/java.lang=ALL-UNNAMED", "-Xmx3G", "@otro.txt"]);
     }
     #[test]
     fn game_files() {

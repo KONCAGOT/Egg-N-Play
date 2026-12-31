@@ -27,7 +27,9 @@ pub struct Rules { #[serde(skip_serializing_if = "Option::is_none")] pub pvp: Op
 #[derive(Debug, Clone, Serialize)]
 pub struct GameVersion { pub id: String, pub stable: bool }
 #[derive(Debug, Clone, Serialize)]
-pub struct BuildInfo { pub id: String, pub stable: bool, #[serde(skip_serializing_if = "Option::is_none")] pub recommended: Option<bool> }
+pub struct BuildInfo { pub id: String, pub stable: bool, #[serde(skip_serializing_if = "Option::is_none")] pub recommended: Option<bool>,
+    /// Its maker never closed Log4Shell in this one. This app does it when it starts.
+    #[serde(rename = "oldLog", skip_serializing_if = "std::ops::Not::not")] pub old_log: bool }
 #[derive(Debug, Clone, Default, Serialize, PartialEq)]
 pub struct Progress { pub stage: String, #[serde(skip_serializing_if = "Option::is_none")] pub done: Option<u64>, #[serde(skip_serializing_if = "Option::is_none")] pub total: Option<u64>, #[serde(skip_serializing_if = "Option::is_none")] pub note: Option<String> }
 impl Progress { pub fn stage(s: &str) -> Self { Self { stage: s.into(), ..Self::default() } } }

@@ -22,6 +22,7 @@ fn out(v: impl serde::Serialize) -> Result<Value> { serde_json::to_value(v).map_
 
 enum Pick<'a> { Folder(Option<&'a str>), Files(&'static str), File(&'static str), Save(&'static str, String) }
 async fn pick(app: &Arc<App>, what: Pick<'_>) -> Vec<PathBuf> {
+    #[cfg(feature = "test-hooks")] if let Some(p) = crate::testhost::PICK.lock().ok().and_then(|mut p| p.take()) { app.grant(std::slice::from_ref(&p)); return vec![p]; }
     let (tx, rx) = tokio::sync::oneshot::channel(); let mut d = app.handle.dialog().file(); if let Some(w) = app.handle.get_webview_window("main") { d = d.set_parent(&w); }
     let path = |p: tauri_plugin_dialog::FilePath| p.into_path().ok(); let ext = |d: tauri_plugin_dialog::FileDialogBuilder<tauri::Wry>, e: &'static str| d.add_filter(format!(".{e}"), &[e]);
     match what {
@@ -75,6 +76,7 @@ async fn call(app: &Arc<App>, name: &str, a: &Args) -> Result<Value> {
         "nextPort" => out(m.next_port().await?),
         "checkPort" => out(m.check_port(a.get::<Option<String>>(0)?.as_deref(), &a.str(1)?, a.get(2)?).await?),
         "create" => { let r: egg_core::manager::CreateRequest = a.get(0)?; let player = r.player.clone(); let t = m.create(r)?; if !player.is_empty() { let _ = app.save_settings(&json!({ "lastPlayer": player }).as_object().cloned().unwrap_or_default()).await; } out(t) }
+        "leaveOpen" => { m.leave_open(&id()?).await?; Ok(Value::Null) }
         "setUpnp" => { m.set_upnp(&id()?, a.get(1)?).await?; Ok(Value::Null) }
         "start" => out(m.start(&id()?).await?), "stop" => out(m.stop(&id()?).await?), "restart" => out(m.restart(&id()?).await?), "forceStop" => out(m.force_stop(&id()?).await?),
         "send" => out(m.send(&id()?, &a.str(1)?)?), "console" => out(m.console(&id()?)?),
@@ -93,7 +95,7 @@ async fn call(app: &Arc<App>, name: &str, a: &Args) -> Result<Value> {
         "backups" => out(m.backups(&id()?).await?), "backup" => out(m.backup(&id()?)?), "restore" => out(m.restore(&id()?, &a.str(1)?)?), "deleteBackup" => out(m.delete_backup(&id()?, &a.str(1)?).await?), "openBackups" => open_folder(&m.backup_folder(&id()?)?).await,
         "changeVersion" => out(m.change_version(&id()?, &a.str(1)?, &a.str(2)?)?), "duplicate" => out(m.duplicate(&id()?, &a.str(1)?)?), "remove" => out(m.remove(&id()?, a.get(1)?).await?), "openFolder" => open_folder(&m.dir_of(&id()?)?).await,
         "pickServerFolder" => match pick(app, Pick::Folder(None)).await.first() { Some(p) => { let mut v = out(m.inspect_folder(p).await?)?; v["path"] = json!(show(p)); Ok(v) } None => Ok(Value::Null) },
-        "importFolder" => { let p = PathBuf::from(a.str(0)?); app.granted(&p)?; out(m.import_folder(&p, &a.str(1)?, a.get(2)?, &a.str(3)?, &a.str(4)?, a.get(5)?)?) }
+        "importFolder" => { let p = PathBuf::from(a.str(0)?); app.granted(&p)?; out(m.import_folder(&p, a.get(1)?)?) }
         "firewall" => { let id = id()?; let s = m.list().await?.into_iter().find(|v| v.id == id); let (Some(s), Some(java)) = (s, m.java_path(&id)?) else { return Err(AppError::new("firewallFailed")) }; egg_core::native::allow_in_firewall(&s.name, s.port, &java).await?; Ok(Value::Null) }
         _ => Err(AppError::unexpected(format!("unknown call {name}"))),
     }

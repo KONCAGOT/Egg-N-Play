@@ -1,6 +1,6 @@
 {
   "name": "egg-n-play",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "private": true,
   "type": "module",
   "description": "Plant, care for and run Minecraft servers on your own Windows PC",

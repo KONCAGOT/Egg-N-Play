@@ -77,6 +77,9 @@ pub fn binds_overlap(a: (&str, f64), b: (&str, f64)) -> bool { a.1 == b.1 && (li
 #[serde(rename_all = "camelCase")]
 pub enum Bind { Ok, InUse, NotMine }
 pub async fn can_bind(ip: &str, port: u16) -> Bind {
+    // One at a time: two of these questions about the same port would find each other, and say that another program has it.
+    static ASKING: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+    let _turn = ASKING.lock().await;
     match TcpListener::bind((if ip.is_empty() { "0.0.0.0" } else { ip }, port)).await {
         Ok(_) => Bind::Ok,
         Err(e) if e.kind() == ErrorKind::AddrNotAvailable => Bind::NotMine,
@@ -99,6 +102,12 @@ pub fn lan_address(ip: &str, port: f64) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[tokio::test(flavor = "multi_thread")]
+    async fn asking_twice_at_once() {
+        let port = std::net::TcpListener::bind("0.0.0.0:0").unwrap().local_addr().unwrap().port();
+        let all: Vec<_> = (0..200).map(|_| tokio::spawn(async move { can_bind("", port).await })).collect();
+        for a in all { assert_eq!(a.await.unwrap(), Bind::Ok); }
+    }
     #[test]
     fn real_adapters_first() {
         let ip = |a, b, c, d| Ipv4Addr::new(a, b, c, d);

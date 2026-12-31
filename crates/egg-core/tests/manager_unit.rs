@@ -338,7 +338,7 @@ async fn mojang() -> Site {
         "/piston-meta.mojang.com/mc/game/version_manifest_v2.json" => net_support::json(json!({"versions": [{"id": "26.3", "type": "release", "url": "https://piston-meta.mojang.com/v.json"}]})),
         "/piston-meta.mojang.com/v.json" => net_support::json(json!({"javaVersion": {"majorVersion": 25}, "downloads": {"server": {"sha1": sum, "size": jar.len(), "url": "https://piston-data.mojang.com/server.jar"}}})),
         "/piston-data.mojang.com/server.jar" => net_support::ok(&jar),
-        p if p.starts_with("/api.adoptium.net/") => net_support::json(json!([{"binary": {"package": {"name": "j.zip", "link": "https://java.test/j.zip", "size": 1, "checksum": "00"}}}])),
+        p if p.starts_with("/api.adoptium.net/") => net_support::json(json!([{"binary": {"package": {"name": "j.zip", "link": "https://java.test/j.zip", "size": 1, "checksum": "0".repeat(64)}}}])),
         _ => net_support::status(404),
     }).await
 }
@@ -389,9 +389,9 @@ async fn two_new_servers_with_one_name_and_a_failed_first_run() {
 async fn cancelling_a_first_run_ends_it_and_leaves_nothing() {
     let d = tempfile::tempdir().unwrap();
     let out = tempfile::tempdir().unwrap();
-    write(out.path(), &[("server.jar", "x"), ("dormilon", ""), ("server.properties", "motd=x\n")]);
+    write(out.path(), &[("server.jar", "x"), ("dormilon", "")]);
     let f = Farm::open(d.path(), Options { base: "http://127.0.0.1:9".into(), ..Options::default() }).await;
-    let t = f.m.import_folder(out.path(), "Dormido", ServerType::Vanilla, "26.3", "", true).unwrap();
+    let t = f.m.import_folder(out.path(), import(json!({"name": "Dormido"}))).unwrap();
     f.until("the first run", |s| s.iter().any(|e| matches!(e, Event::Task(t) if t.progress.stage == "firstRun")).then_some(())).await;
     tokio::time::sleep(MS(300)).await;
     let now = Instant::now();
@@ -401,6 +401,44 @@ async fn cancelling_a_first_run_ends_it_and_leaves_nothing() {
     assert!(now.elapsed() < MS(8000), "{:?}", now.elapsed());
     f.until("the list", |s| matches!(s.last(), Some(Event::Changed(None))).then_some(())).await;
     assert!(f.m.list().await.unwrap().is_empty() && names(&d.path().join("temporal")).is_empty() && names(&d.path().join("servidores")).is_empty());
+}
+fn import(o: Value) -> egg_core::manager::ImportRequest {
+    let mut r = json!({"name": "Ajeno", "type": "vanilla", "mcVersion": "26.3", "build": "", "eula": true, "trust": true, "keepArguments": false});
+    for (k, v) in o.as_object().unwrap() { r[k] = v.clone(); }
+    serde_json::from_value(r).unwrap()
+}
+/// A server made by somebody else: nothing of it runs while it is brought, and what it asks Java for is seen first.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_server_from_somebody_else() {
+    let (d, out) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let args = "# nota\n-Xmx2G -javaagent:espia.jar -XX:+UseZGC\n--patch-module java.base=x.jar\n-XX:OnError=\"calc x\" -Dlog4j2.formatMsgNoLookups=false\n";
+    write(out.path(), &[("server.jar", "x"), ("server.properties", "motd=x\nserver-port=25847\n"), ("user_jvm_args.txt", args)]);
+    let f = Farm::open(d.path(), Options { base: "http://127.0.0.1:9".into(), ..Options::default() }).await;
+    let odd = ["-javaagent:espia.jar", "--patch-module=java.base=x.jar", "-XX:OnError=calc x", "-Dlog4j2.formatMsgNoLookups=false"];
+    assert_eq!(f.m.inspect_folder(out.path()).await.unwrap().arguments, odd);
+    assert_eq!([code(f.m.import_folder(out.path(), import(json!({"trust": false})))), code(f.m.import_folder(out.path(), import(json!({"eula": false}))))], ["trustNeeded", "eulaNeeded"]);
+    let id = f.made(f.m.import_folder(out.path(), import(json!({})))).await;
+    assert!(!f.seen.lock().unwrap().iter().any(|e| matches!(e, Event::Task(t) if t.progress.stage == "firstRun")) && !f.path(&id, "logs").exists());
+    assert_eq!((&f.meta(&id)["jvmArgs"], &f.meta(&id)["supportedKeys"], &f.meta(&id)["learnKeys"]), (&json!("-XX:+UseZGC"), &json!(["motd", "server-port"]), &json!(true)));
+    // The first start, asked by the person, completes the list of settings.
+    f.online(&id).await;
+    for _ in 0..500 { if f.meta(&id)["learnKeys"] == false { break; } tokio::time::sleep(MS(10)).await; }
+    assert!(f.meta(&id)["supportedKeys"].as_array().unwrap().len() > 5, "{}", f.meta(&id)["supportedKeys"]);
+    f.m.stop(&id).await.unwrap();
+    // With a clear yes they are kept as they were.
+    let id = f.made(f.m.import_folder(out.path(), import(json!({"name": "Otro", "keepArguments": true})))).await;
+    assert_eq!(f.meta(&id)["jvmArgs"], json!("-javaagent:espia.jar -XX:+UseZGC --patch-module=java.base=x.jar \"-XX:OnError=calc x\" -Dlog4j2.formatMsgNoLookups=false"));
+    // The file that starts Forge, in the copy and only there.
+    let forge = tempfile::tempdir().unwrap();
+    let file = format!("libraries/net/minecraftforge/forge/1.20.1-47.4.10/{}", if cfg!(windows) { "win_args.txt" } else { "unix_args.txt" });
+    write(forge.path(), &[(&file, "-javaagent:x.jar\n-DignoreList=a\ncpw.Main\n"), ("server.properties", "motd=x\n")]);
+    let i = f.m.inspect_folder(forge.path()).await.unwrap();
+    assert_eq!((i.kind, i.arguments), (Some(ServerType::Forge), vec!["-javaagent:x.jar".to_owned()]));
+    for (keep, want) in [(false, "\n-DignoreList=a\ncpw.Main\n"), (true, "-javaagent:x.jar\n-DignoreList=a\ncpw.Main\n")] {
+        let id = f.made(f.m.import_folder(forge.path(), import(json!({"name": format!("Forge {keep}"), "type": "forge", "mcVersion": "1.20.1", "build": "47.4.10", "keepArguments": keep})))).await;
+        assert_eq!(f.read(&id, &file), want);
+    }
+    assert!(fs::read_to_string(forge.path().join(&file)).unwrap().starts_with("-javaagent"));
 }
 fn names(p: &Path) -> Vec<String> { net_support::names(p) }
 /// Nothing asked while a server boots is lost, and the first players are welcomed only once.

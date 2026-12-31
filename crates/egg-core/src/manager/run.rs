@@ -6,7 +6,6 @@ use crate::{
     mcversion::at_least,
     native::{now_ms, sample},
     process::{tps_command, ExitInfo, ProcEvent, StartOptions},
-    providers::{fetch_safe_log, safe_log},
     types::LaunchSpec,
     upnp,
 };
@@ -88,9 +87,8 @@ impl Manager {
         let at = self.preflight(e).await?;
         let major = e.st().meta.num("javaMajor") as u32;
         let java = self.d.java.ensure(major, on_progress, cancel).await?;
-        let (kind, mc) = { let st = e.st(); (st.meta.typed::<ServerType>("type")?, st.meta.str("mcVersion").to_owned()) };
-        let (log, mut args) = safe_log(kind, &mc);
-        if let Some(f) = log { fetch_safe_log(&self.d.http, &e.dir, f, cancel).await?; }
+        let (kind, mc, build) = { let st = e.st(); (st.meta.typed::<ServerType>("type")?, st.meta.str("mcVersion").to_owned(), st.meta.str("build").to_owned()) };
+        log4shell::put_file(&e.dir, kind, &mc, &build).await?;
         // From here to the birth of the process nobody else touches the settings: a change goes either before, to the file, or after, to `pending`.
         let disk = e.disk().await?;
         e.settled(e.proc.run()).await;
@@ -102,7 +100,7 @@ impl Manager {
             e.edit(&disk, |m| m.set("pending", json!({}))).await?;
         }
         let m = e.meta();
-        args.extend(build_args(m.num("ramMin"), m.num("ramMax"), m.flag("aikar"), m.str("jvmArgs"), &m.typed::<LaunchSpec>("launch")?));
+        let args = build_args(m.num("ramMin"), m.num("ramMax"), m.flag("aikar"), m.str("jvmArgs"), log4shell::arguments(kind, &mc, &build), &m.typed::<LaunchSpec>("launch")?);
         {
             // Two servers that start at once with the same port: only the first one gets it.
             let _one = lock(&self.launching);
@@ -236,10 +234,34 @@ impl Manager {
             ProcEvent::Exit(i) => self.when_exit(e, i),
         }
     }
+    /// Old servers write their settings again just when they are ready, and for a moment the file is empty or half written.
+    /// Nothing is learned until it has been the same for a second. Without an answer, the next start tries again.
+    async fn settled_keys(e: &Arc<Entry>) -> Option<Vec<String>> {
+        let (mut last, mut same) = (vec![], 0);
+        for _ in 0..80 {
+            let now = e.props().await.ok()?.keys();
+            same = if !now.is_empty() && now == last { same + 1 } else { 0 };
+            if same >= 4 { return Some(now); }
+            last = now;
+            tokio::time::sleep(Duration::from_millis(250)).await;
+        }
+        None
+    }
     fn when_online(self: &Arc<Self>, e: &Arc<Entry>) {
         self.emit(Event::Notice { code: "online", name: e.name() });
         Self::send_rules(e);
         self.open_door(e);
+        // An empty list is from version 1.0.0, which did not know how to read the settings of 1.7.10 to 1.13.
+        let meta = e.meta();
+        if meta.flag("learnKeys") || texts(&meta, "supportedKeys").is_empty() {
+            let (me, e) = (self.clone(), e.clone());
+            self.rt.spawn(async move {
+                let Some(keys) = Self::settled_keys(&e).await else { return };
+                let Ok(disk) = e.disk().await else { return };
+                let _ = e.edit(&disk, |m| { if settings_lost(m) { m.set("settingsLost", true); } m.set("supportedKeys", json!(keys)); m.set("learnKeys", json!(false)); }).await;
+                me.changed(&e.id);
+            });
+        }
         let first = texts(&e.st().meta, "firstPlayers");
         if first.is_empty() { return; }
         for n in &first { e.proc.send(&format!("whitelist add {n}")); e.proc.send(&format!("op {n}")); }

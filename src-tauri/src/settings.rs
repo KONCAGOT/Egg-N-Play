@@ -17,6 +17,8 @@ pub struct AppSettings {
     pub ask_close: bool, pub contact: String, pub last_player: String,
     /// Tell when there is a newer version, except this one.
     pub update_check: bool, pub skip_version: String,
+    /// The person already read that a mod is a program.
+    pub mods_notice: bool,
 }
 fn num(v: Option<&Value>, lo: f64, hi: f64, d: f64) -> f64 { v.and_then(Value::as_f64).filter(|x| x.is_finite()).map_or(d, |x| x.clamp(lo, hi)) }
 fn whole(v: f64) -> Value { json!(v.round() as i64) }
@@ -30,7 +32,7 @@ impl AppSettings {
             v: 1, root: x.get("root").and_then(Value::as_str).map(Into::into), lang: x.get("lang").and_then(Value::as_str).filter(|l| crate::i18n::LANGS.contains(l)).unwrap_or("en").into(),
             animate_logo: on("animateLogo"), animations: on("animations"), sounds: on("sounds"), volume: num(x.get("volume"), 0.0, 1.0, 0.6), scale: num(x.get("scale"), 0.8, 2.0, 1.0),
             window: WindowPrefs { mode: mode.into(), w: num(wk("w"), 800.0, 7680.0, 1320.0).round(), h: num(wk("h"), 500.0, 4320.0, 840.0).round() },
-            on_close: if x.get("onClose").and_then(Value::as_str) == Some("quit") { "quit" } else { "background" }.into(), ask_close: on("askClose"), contact: text("contact", 120), last_player: text("lastPlayer", 16), update_check: on("updateCheck"), skip_version: text("skipVersion", 20),
+            on_close: if x.get("onClose").and_then(Value::as_str) == Some("quit") { "quit" } else { "background" }.into(), ask_close: on("askClose"), contact: text("contact", 120), last_player: text("lastPlayer", 16), mods_notice: x.get("modsNotice") == Some(&Value::Bool(true)), update_check: on("updateCheck"), skip_version: text("skipVersion", 20),
         }
     }
     pub fn to_value(&self) -> Value {
@@ -64,6 +66,13 @@ pub fn looks_like_cloud(p: &str) -> bool {
 }
 /// Where the farm would really be for a chosen folder.
 pub fn farm_for(chosen: &Path) -> PathBuf { if chosen.file_name().is_some_and(|n| n.to_string_lossy().to_lowercase() == FARM.to_lowercase()) { chosen.into() } else { chosen.join(FARM) } }
+/// Deletes for good what this app made in a farm. Links to other folders are removed, and what they lead to stays. Anything else there belongs to the person.
+pub async fn remove_farm(root: &Path) -> Result<()> {
+    if !root.is_absolute() || !root.join(MARK).is_file() { return Err(egg_core::error::AppError::new("badFolder")); }
+    for n in ["servidores", "respaldos", "java", "cache", "temporal"] { fsutil::remove_tree(&root.join(n)).await?; }
+    fsutil::remove_tree(&root.join(MARK)).await?;
+    let _ = std::fs::remove_dir(root); Ok(())
+}
 /// The uninstaller removes the program folder, so a farm must never be inside it. Looks at the final folder, not only at the chosen one.
 pub fn inside_program(root: &Path, program: &Path) -> bool {
     let norm = |p: &Path| p.to_string_lossy().to_lowercase().replace('/', "\\").trim_end_matches('\\').to_string();
@@ -89,8 +98,23 @@ mod tests {
     #[test]
     fn how_it_is_written() {
         let s = AppSettings::clean(&obj(r#"{"v":1,"root":"C:\\x","lang":"es"}"#));
-        assert_eq!(pretty(&s.to_value()), "{\n  \"v\": 1,\n  \"root\": \"C:\\\\x\",\n  \"lang\": \"es\",\n  \"animateLogo\": true,\n  \"animations\": true,\n  \"sounds\": true,\n  \"volume\": 0.6,\n  \"scale\": 1,\n  \"window\": {\n    \"mode\": \"normal\",\n    \"w\": 1320,\n    \"h\": 840\n  },\n  \"onClose\": \"background\",\n  \"askClose\": true,\n  \"contact\": \"\",\n  \"lastPlayer\": \"\",\n  \"updateCheck\": true,\n  \"skipVersion\": \"\"\n}");
+        assert_eq!(pretty(&s.to_value()), "{\n  \"v\": 1,\n  \"root\": \"C:\\\\x\",\n  \"lang\": \"es\",\n  \"animateLogo\": true,\n  \"animations\": true,\n  \"sounds\": true,\n  \"volume\": 0.6,\n  \"scale\": 1,\n  \"window\": {\n    \"mode\": \"normal\",\n    \"w\": 1320,\n    \"h\": 840\n  },\n  \"onClose\": \"background\",\n  \"askClose\": true,\n  \"contact\": \"\",\n  \"lastPlayer\": \"\",\n  \"updateCheck\": true,\n  \"skipVersion\": \"\",\n  \"modsNotice\": false\n}");
         let m = s.merged(&obj(r#"{"root":"D:\\evil","window":{"w":900},"v":9,"lang":"ja","scale":1.25}"#)); assert_eq!((m.root.as_deref(), m.lang.as_str(), m.scale, m.window.w), (Some("C:\\x"), "ja", 1.25, 1320.0));
+    }
+    /// The uninstaller of NSIS went through links and emptied the folders behind them.
+    #[tokio::test]
+    async fn removing_the_farm_never_goes_through_a_link() {
+        let d = tempfile::tempdir().unwrap(); let (farm, disk) = (d.path().join("Egg-N-Play"), d.path().join("otro disco"));
+        for (p, t) in [(farm.join("servidores/a/server.jar"), "x"), (farm.join("respaldos/b/c.zip"), "x"), (farm.join("mis fotos/1.png"), "foto"), (disk.join("mundo/level.dat"), "mundo")] { std::fs::create_dir_all(p.parent().unwrap()).unwrap(); std::fs::write(p, t).unwrap(); }
+        for (from, link) in [(disk.join("mundo"), farm.join("servidores/a/world")), (disk.clone(), farm.join("java"))] {
+            #[cfg(unix)] std::os::unix::fs::symlink(&from, &link).unwrap();
+            // What people use for this, and it needs no permission.
+            #[cfg(windows)] assert!(std::process::Command::new("cmd").args(["/c", "mklink", "/J"]).arg(&link).arg(&from).output().unwrap().status.success());
+        }
+        assert!(remove_farm(&farm).await.is_err() && farm.join("servidores/a").exists(), "without its mark it is not a farm");
+        std::fs::write(farm.join(MARK), "").unwrap(); remove_farm(&farm).await.unwrap();
+        assert_eq!(std::fs::read_to_string(disk.join("mundo/level.dat")).unwrap(), "mundo"); assert_eq!(std::fs::read_dir(&farm).unwrap().map(|e| e.unwrap().file_name()).collect::<Vec<_>>(), ["mis fotos"]);
+        assert!(remove_farm(Path::new("x")).await.is_err());
     }
     #[test]
     fn farm_never_inside_the_program() {

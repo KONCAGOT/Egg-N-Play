@@ -19,6 +19,8 @@ fn main() {
         let args: Vec<String> = std::env::args().collect();
         if args.get(1).map(String::as_str) == Some("--shortcut-id") { std::process::exit(i32::from(win::name_shortcuts(&args[2..]).is_err())); }
     }
+    // The uninstaller asks for it, after two questions to the person.
+    if let (Some("--remove-farm"), Some(root)) = (std::env::args().nth(1).as_deref(), std::env::args_os().nth(2)) { std::process::exit(i32::from(tauri::async_runtime::block_on(settings::remove_farm(&PathBuf::from(root))).is_err())); }
     let started = Instant::now(); win::init();
     let built = tauri::Builder::default()
         // First, so that a second copy ends before it does anything else.

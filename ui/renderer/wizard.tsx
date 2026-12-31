@@ -4,6 +4,7 @@ import { Button, Chick, Crop, Facts, Field, Modal, Slider, Toggle } from './ui';
 import { Progress } from './progress';
 import { compareVersions, isRelease } from '../core/mcversion';
 import { SERVER_TYPES, type ServerType } from '../core/types';
+import type { FoundServer } from '../shared/api';
 
 /** Version and build lists, shared by the wizard and the change-version dialog. */
 export function VersionPicker(p: { type: ServerType; mc: string; build: string; onChange: (mc: string, build: string) => void }) {
@@ -23,6 +24,7 @@ export function VersionPicker(p: { type: ServerType; mc: string; build: string; 
     {!list.data ? <p>{tr.common.loading}</p> : <div class="versions" role="listbox" aria-label={tr.wizard.versionQ}>{shown.slice(0, 400).map((v) => <button type="button" role="option" aria-selected={v.id === p.mc} key={v.id} title={v.id} class={`ver ${v.id === p.mc ? 'on' : ''}`} onClick={() => { if (v.id !== p.mc) { play('tab'); p.onChange(v.id, ''); } }}>{v.id}</button>)}</div>}
     {p.type !== 'vanilla' && p.mc && (builds.error ? <Problem e={builds.error} retry={builds.reload} /> : builds.data && !builds.data.length ? <p class="warnline bad">{tr.wizard.noBuilds}</p> : <div class="row"><div class="grow" style={{ maxWidth: '340px' }}><Field label={p.type === 'paper' || p.type === 'purpur' ? tr.wizard.buildPaper : tr.wizard.build}>{(id) => <select id={id} value={p.build} disabled={!builds.data} onChange={(e) => p.onChange(p.mc, e.currentTarget.value)}>{opts.map((b) => <option key={b.id} value={b.id}>{b.id}{b.recommended ? ` (${tr.wizard.recommended})` : b.stable ? '' : ` (${tr.wizard.beta})`}</option>)}</select>}</Field></div>
       {hasStable && builds.data?.some((b) => !b.stable) && <Toggle label={tr.wizard.showBeta} value={beta} onChange={setBeta} />}</div>)}
+    {builds.data?.find((b) => b.id === p.build)?.oldLog && <p class="warnline" role="status">{tr.wizard.oldLog}</p>}
   </>;
 }
 export function Problem(p: { e: unknown; retry: () => void }) {
@@ -85,16 +87,19 @@ export function Wizard(p: { onClose: () => void; onOpen: (id: string) => void })
 }
 
 export function ImportServer(p: { onClose: () => void; onOpen: (id: string) => void }) {
-  const s = useStore(), [f, setF] = useState<{ path: string; type: ServerType | null; mcVersion: string; build: string; name: string } | null>(null), [eula, setEula] = useState(false), [task, setTask] = useState<string | null>(null);
-  const pick = () => run(async () => { const r = await api.pickServerFolder(); if (r) setF(r); });
-  const go = async () => { try { const id = await api.importFolder(f!.path, f!.name, f!.type!, f!.mcVersion, f!.build, eula); setTask(id); const t = await taskDone(id); ok(tr.import.done); p.onOpen(t.result as string); } catch (e) { setTask(null); fail(e); } };
+  const s = useStore(), [f, setF] = useState<FoundServer | null>(null), [eula, setEula] = useState(false), [trust, setTrust] = useState(false), [keep, setKeep] = useState(false), [task, setTask] = useState<string | null>(null);
+  const pick = () => run(async () => { const r = await api.pickServerFolder(); if (r) { setF(r); setTrust(false); setKeep(false); } });
+  const go = async () => { try { const id = await api.importFolder(f!.path, { name: f!.name, type: f!.type!, mcVersion: f!.mcVersion, build: f!.build, eula, trust, keepArguments: keep }); setTask(id); const t = await taskDone(id); ok(tr.import.done); p.onOpen(t.result as string); } catch (e) { setTask(null); fail(e); } };
   const t = task ? s.tasks[task] : undefined, okVersion = !!f && (isRelease(f.mcVersion) ? compareVersions(f.mcVersion, f.type === 'vanilla' ? '1.2.5' : '1.7.10') >= 0 : /\w/.test(f.mcVersion));
-  return <Modal title={tr.import.title} onClose={() => !task && p.onClose()} footer={task ? <Button onClick={() => void api.cancelTask(task)}>{tr.common.cancel}</Button> : <><Button onClick={p.onClose}>{tr.common.cancel}</Button><Button kind="go" disabled={!f?.type || !okVersion || !eula || !f.name.trim()} onClick={() => void go()}>{tr.import.go}</Button></>}>
+  return <Modal title={tr.import.title} onClose={() => !task && p.onClose()} footer={task ? <Button onClick={() => void api.cancelTask(task)}>{tr.common.cancel}</Button> : <><Button onClick={p.onClose}>{tr.common.cancel}</Button><Button kind="go" disabled={!f?.type || !okVersion || !eula || !trust || !f.name.trim()} onClick={() => void go()}>{tr.import.go}</Button></>}>
     <p>{tr.import.body}</p>{task ? t && <Progress t={t} /> : <>
       <div class="row"><Button kind={f ? 'plain' : 'gold'} onClick={() => void pick()}>{tr.import.pick}</Button><small>{tr.import.closeFirst}</small></div>
       {f && <><code class="path">{f.path}</code>{!f.type && <p class="warnline">{tr.import.unknown}</p>}
         <Field label={tr.wizard.name}>{(id) => <input id={id} value={f.name} maxLength={48} onInput={(e) => setF({ ...f, name: e.currentTarget.value })} />}</Field>
         <div class="two"><Field label={tr.import.type}>{(id) => <select id={id} value={f.type ?? ''} onChange={(e) => setF({ ...f, type: e.currentTarget.value as ServerType })}><option value="" disabled>{tr.common.choose}</option>{SERVER_TYPES.map((x) => <option key={x} value={x}>{tr.typeName[x]}</option>)}</select>}</Field><Field label={tr.import.version}>{(id) => <input id={id} value={f.mcVersion} onInput={(e) => setF({ ...f, mcVersion: e.currentTarget.value.trim() })} />}</Field></div>
+        {!!f.arguments.length && <><div class="warnline bad" role="alert"><p>{tr.import.odd}</p>{f.arguments.map((a) => <code class="path" key={a}>{a}</code>)}</div>
+          <label class="check"><input type="checkbox" checked={keep} onChange={(e) => setKeep(e.currentTarget.checked)} />{tr.import.keep}</label></>}
+        <label class="check"><input type="checkbox" checked={trust} onChange={(e) => setTrust(e.currentTarget.checked)} />{tr.import.trust}</label>
         <label class="check"><input type="checkbox" checked={eula} onChange={(e) => setEula(e.currentTarget.checked)} />{tr.import.eula}</label><div class="row"><Button small onClick={() => void run(() => api.openEula())}>{tr.wizard.eulaLink}</Button></div></>}</>}
   </Modal>;
 }

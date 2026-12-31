@@ -37,9 +37,13 @@ export interface ServerMeta {
   upnp?: boolean;
   /** An outside port that the router would keep open for ever and that could not be closed yet. */
   upnpLeft?: number;
+  /** Version 1.0.0 lost its settings and nobody has decided about the whitelist yet. */
+  settingsLost?: boolean;
 }
 export interface GameVersion { id: string; stable: boolean }
-export interface BuildInfo { id: string; stable: boolean; recommended?: boolean }
+export interface BuildInfo { id: string; stable: boolean; recommended?: boolean;
+  /** Its maker never closed Log4Shell in it. This app does it. */
+  oldLog?: boolean }
 export interface Progress { stage: string; done?: number; total?: number; note?: string }
 export interface LiveStats { cpu: number; ram: number; uptime: number; players: string[]; tps: number | null }
 export interface ConsoleLine { n: number; text: string; level: 'info' | 'warn' | 'error' | 'cmd' | 'app'; }
@@ -51,7 +55,9 @@ export interface Door { state: 'closed' | 'opening' | 'open' | 'failed'; address
 export interface ServerView {
   id: string; name: string; type: ServerType; mcVersion: string; build: string; crop: number; dir: string;
   state: ServerState; busy: boolean; restartNeeded: boolean; stats: LiveStats; maxPlayers: number;
-  ramMin: number; ramMax: number; ip: string; port: number; lan: string | null; publicAddress: string; upnp: boolean; door: Door; javaMajor: number; error: PlainError | null; findings: Finding[];
+  ramMin: number; ramMax: number; ip: string; port: number; lan: string | null; publicAddress: string; upnp: boolean; door: Door; javaMajor: number; error: PlainError | null; findings: Finding[]; oldLog?: boolean;
+  /** Version 1.0.0 lost the whitelist that was chosen, and anybody may come in. */
+  whitelistLost?: boolean;
 }
 export interface ServerSettings {
   name: string; ramMin: number; ramMax: number; jvmArgs: string; aikar: boolean; autoRestart: boolean; backup: ServerMeta['backup'];

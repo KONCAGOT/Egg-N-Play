@@ -150,13 +150,9 @@ Section Uninstall
     ${AndIf} ${FileExists} "$R7\.egg-n-play"
       MessageBox MB_YESNO|MB_ICONQUESTION|MB_DEFBUTTON2 "$(egg_ASK)$R7" /SD IDNO IDNO keep
       MessageBox MB_YESNO|MB_ICONEXCLAMATION|MB_DEFBUTTON2 "$(egg_SURE)" /SD IDNO IDNO keep
-      RMDir /r "$R7\servidores"
-      RMDir /r "$R7\respaldos"
-      RMDir /r "$R7\java"
-      RMDir /r "$R7\cache"
-      RMDir /r "$R7\temporal"
-      Delete "$R7\.egg-n-play"
-      RMDir "$R7"
+      ; The program does it. RMDir /r would go through a link to another folder, such as a world kept on another disk, and empty it.
+      nsExec::Exec '"$INSTDIR\${EXE}" --remove-farm "$R7"'
+      Pop $0
       RMDir /r "$APPDATA\${NAME}"
     ${EndIf}
   ${EndIf}

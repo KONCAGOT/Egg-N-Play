@@ -31,12 +31,13 @@ pub fn aikar_flags(ram_max_mb: f64) -> Vec<String> {
         .chain(["-XX:G1HeapWastePercent=5".into(), "-XX:G1MixedGCCountTarget=4".into(), format!("-XX:InitiatingHeapOccupancyPercent={occupancy}")])
         .chain(last.map(String::from)).collect()
 }
-/// What goes after the Java program. RAM in MB.
-pub fn build_args(ram_min: f64, ram_max: f64, aikar: bool, jvm_args: &str, launch: &LaunchSpec) -> Vec<String> {
+/// What goes after the Java program. RAM in MB. In Java the last one wins, so nothing that the person writes turns off what is in `guard`.
+pub fn build_args(ram_min: f64, ram_max: f64, aikar: bool, jvm_args: &str, guard: Vec<String>, launch: &LaunchSpec) -> Vec<String> {
     let mut out = vec![format!("-Xms{ram_min}M"), format!("-Xmx{ram_max}M")];
     out.extend(["-Dfile.encoding=UTF-8", "-Dstdout.encoding=UTF-8", "-Dstderr.encoding=UTF-8"].map(String::from));
     if aikar { out.extend(aikar_flags(ram_max)); }
     out.extend(split_args(jvm_args));
+    out.extend(guard);
     match launch { LaunchSpec::Args { file } => out.push(format!("@{file}")), LaunchSpec::Jar { file } => out.extend(["-jar".into(), file.clone()]) }
     out.push("nogui".into());
     out

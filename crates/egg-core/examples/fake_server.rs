@@ -1,6 +1,6 @@
 //! A tiny server that behaves like Minecraft for the manager's tests. It takes the place of Java, so it gets the same command line.
 //!
-//! It is tuned with JVM arguments: `-Dfake.late=<ms>` before it opens its port, `-Dfake.boot=<ms>` after, `-Dfake.nosave`, `-Dfake.stuck`, `-Dfake.slowstop=<ms>`, `-Dfake.tps=<answer>`.
+//! It is tuned with JVM arguments: `-Dfake.late=<ms>` before it opens its port, `-Dfake.boot=<ms>` after, `-Dfake.nosave`, `-Dfake.stuck`, `-Dfake.slowstop=<ms>`, `-Dfake.tps=<answer>`, `-Dfake.args` to say its arguments, `-Dfake.rewrite` to be writing its settings when it says that it is ready.
 use std::{collections::BTreeMap, fs, io::{BufRead, Write}, net::TcpListener, path::Path, process::exit, time::Duration};
 
 const DEFAULTS: &[(&str, &str)] = &[
@@ -9,6 +9,10 @@ const DEFAULTS: &[(&str, &str)] = &[
 ];
 /// A server.jar that says "viejo" is one from before 1.7: no EULA question, another way of writing lines, and lists as text.
 fn old() -> bool { fs::read_to_string("server.jar").is_ok_and(|t| t == "viejo") }
+/// "medio" is one from 1.7.10 to 1.13: without the EULA it leaves an empty file. Seen in the real 1.7.10.
+fn medium() -> bool { fs::read_to_string("server.jar").is_ok_and(|t| t == "medio") }
+/// "pronto" is Forge for 1.12.2 and 1.13: it asks for the EULA before anything else, and leaves no settings at all.
+fn early() -> bool { fs::read_to_string("server.jar").is_ok_and(|t| t == "pronto") }
 fn say(s: &str) { if old() { println!("2013-09-19 10:00:00 [INFO] {s}"); } else { println!("[10:00:00] [Server thread/INFO]: {s}"); } let _ = std::io::stdout().flush(); }
 fn fail(s: &str) -> ! { eprintln!("{s}"); exit(1) }
 /// Known values plus the ones of the file. Like the game, it writes the file again from memory, but at once: the tests end it at any moment.
@@ -50,10 +54,12 @@ fn main() {
     let _ = fs::write("logs/latest.log", "log");
     if has("--initSettings") { save(&p); return; }
     let agreed = fs::read_to_string("eula.txt").is_ok_and(|t| t.lines().any(|l| l.trim() == "eula=true"));
-    if old() { for f in ["ops.txt", "white-list.txt", "banned-players.txt"] { if !Path::new(f).exists() { let _ = fs::write(f, ""); } } } else if !agreed { if !Path::new("terco").exists() { save(&p); } say("You need to agree to the EULA in order to run the server. Go to eula.txt for more info."); return; }
+    if early() && !agreed { fail("You need to agree to the EULA in order to run the server. Go to eula.txt for more info."); }
+    if old() { for f in ["ops.txt", "white-list.txt", "banned-players.txt"] { if !Path::new(f).exists() { let _ = fs::write(f, ""); } } } else if !agreed { if medium() { let _ = fs::write("server.properties", "#Minecraft server properties\n#Mon Dec 28 13:02:01 CST 2026\n"); } else if !Path::new("terco").exists() { save(&p); } say("You need to agree to the EULA in order to run the server. Go to eula.txt for more info."); return; }
     let get = |p: &[(String, String)], k: &str| p.iter().find(|x| x.0 == k).map_or(String::new(), |x| x.1.clone());
     save(&p);
     say("Starting minecraft server version 26.3");
+    if option("args").is_some() { say(&format!("args {}", args.join(" "))); }
     wait("late");
     let ip = get(&p, "server-ip");
     let Ok(_door) = TcpListener::bind((if ip.is_empty() { "0.0.0.0" } else { &ip }, get(&p, "server-port").parse().unwrap_or(0))) else { fail("**** FAILED TO BIND TO PORT!\njava.net.BindException: Address already in use") };
@@ -62,6 +68,12 @@ fn main() {
     let _ = fs::create_dir_all(format!("{world}/data"));
     if !Path::new(&world).join("level.dat").exists() { let _ = fs::write(format!("{world}/level.dat"), format!("seed {}", get(&p, "level-seed"))); }
     let _ = fs::write(format!("{world}/session.lock"), "x");
+    // Seen in the real 1.7.10: at this moment the file is empty, and then half written.
+    if option("rewrite").is_some() {
+        let whole = fs::read_to_string("server.properties").unwrap_or_default();
+        let _ = fs::write("server.properties", "");
+        std::thread::spawn(move || { for n in [whole.len() / 3, whole.len()] { std::thread::sleep(Duration::from_millis(400)); let _ = fs::write("server.properties", &whole[..n]); } });
+    }
     if old() { say("Done (4211862000ns)! For help, type \"help\" or \"?\""); } else { say("Done (0.1s)! For help, type \"help\""); }
     let (mut paused, mut lines, mut asked) = (false, vec![], 0);
     let world_file = format!("{world}/data/blocks.txt");

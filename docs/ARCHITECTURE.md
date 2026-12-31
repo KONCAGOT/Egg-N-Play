@@ -12,7 +12,9 @@ Three parts, each one unaware of the next:
 - **Cancelling:** long tasks receive a `CancellationToken` and leave nothing half done.
 - **Files** are written next to the final one and then renamed, with a `.bak` of the previous copy.
 - **Paths** that come from a file, a zip or the page go through `fsutil::inside` or `list_zip`. The page can only use paths that the person picked or dropped.
-- **Downloads** are HTTPS only and always checked. Fabric's server jar is the one exception, because Fabric builds it on request and publishes no checksum.
+- **Downloads** are HTTPS only and always checked. If a publisher gives no checksum, the file is not used. Fabric's own starter would download without checking, so `providers.rs` puts each of its files in place first and it downloads nothing.
+- **Log4Shell** is closed in `log4shell.rs`, in every server from 1.7 to 1.18, whatever its maker did. Its Java arguments go after those of the person, so nothing can turn them off.
+- **Servers made by others** are read by `trust.rs`: only the Java arguments in its list are kept without asking, and nothing of it runs while it is brought. Only one without `server.properties` is started once, to learn its settings, and always after the person said that they trust it.
 - **Closing:** a server is asked to stop and gets time to save. Each Java is in a Windows Job Object, so none is left behind if the program ends badly.
 - **Background:** the page is removed to free memory and comes back to the same place. It stays only if something is unsaved or a task is waited for.
 - **Locks:** never hold one while calling Tauri. A `match` or `if let` keeps it until its end.

@@ -291,6 +291,16 @@
       "Esa dirección no es válida.",
       "Debe verse como survival.joinmc.link o como 1.tcp.ejemplo.com:12345.",
       "Cópiala completa desde playit.gg y pégala otra vez."
+    ],
+    "noChecksum": [
+      "No se pudo comprobar {file}.",
+      "Quien lo publica no dio su huella de seguridad, así que no se usó.",
+      "Inténtalo más tarde o elige otra versión."
+    ],
+    "trustNeeded": [
+      "Falta decir que confías en este servidor.",
+      "Sus programas y mods se ejecutarán en tu PC.",
+      "Marca la casilla solo si conoces a quien lo hizo."
     ]
   },
   "findings": {
@@ -591,7 +601,8 @@
     "failed": "No se pudo plantar",
     "cancelled": "Se canceló. No quedó nada a medias.",
     "java": "El Java que haga falta se descarga solo.",
-    "summaryLine": "{ram} de RAM, puerto {port}"
+    "summaryLine": "{ram} de RAM, puerto {port}",
+    "oldLog": "Esta versión trae un fallo grave de 2021 (Log4Shell) que su autor no corrigió. La app lo tapa en tu servidor, pero quienes entren deben usar un launcher actualizado."
   },
   "ram": {
     "max": "Memoria RAM máxima",
@@ -737,6 +748,12 @@
       "wrongVersion": "Es para otra versión de Minecraft",
       "clientOnly": "Solo va en el juego, no en el servidor",
       "unreadable": "No se puede leer. Puede estar dañado"
+    },
+    "notice": {
+      "title": "Un mod es un programa",
+      "body": "Los mods y plugins se ejecutan en tu PC y pueden hacer lo mismo que tú: leer tus archivos, usar internet o borrar cosas. La app comprueba que la descarga sea la original, pero no puede saber si su autor es de confianza.",
+      "tip": "Agrega solo los de autores conocidos, desde Modrinth o su página oficial. Este aviso sale una sola vez.",
+      "go": "Entendido, agregar"
     }
   },
   "players": {
@@ -747,6 +764,12 @@
     "whitelist": "Invitados",
     "whitelistHint": "Los únicos que pueden entrar cuando \"Solo jugadores invitados\" está activado.",
     "whitelistOff": "Ahora entra cualquiera porque \"Solo jugadores invitados\" está apagado en Ajustes.",
+    "lost": {
+      "title": "Puede entrar cualquiera a este servidor",
+      "body": "La versión 1.0.0 de la app tuvo un fallo: no guardó los ajustes que elegiste al crearlo, tampoco \"Solo jugadores invitados\". Enciéndelo aquí, agrega a tus amigos en Jugadores y revisa el resto en Ajustes.",
+      "on": "Solo invitados",
+      "keep": "Que entre cualquiera"
+    },
     "banned": "Bloqueados",
     "bannedHint": "No pueden entrar.",
     "kick": "Expulsar",
@@ -841,7 +864,10 @@
     "eula": "Acepto el EULA de Minecraft para este servidor",
     "go": "Traer a la granja",
     "done": "Servidor importado.",
-    "closeFirst": "Cierra ese servidor antes de copiarlo."
+    "closeFirst": "Cierra ese servidor antes de copiarlo.",
+    "trust": "Confío en quien hizo este servidor. Sus programas y mods se ejecutarán en mi PC.",
+    "odd": "Este servidor le pide a Java cosas que no son normales. Pueden cargar programas ocultos o quitar protecciones, así que no se copiarán:",
+    "keep": "Copiarlas de todos modos. Sé qué hacen."
   },
   "config": {
     "title": "Configuración",
@@ -997,7 +1023,14 @@
     ],
     "other": "Otras opciones",
     "otherBody": "Tailscale es más privado, pero cada amigo debe instalarlo.",
-    "safety": "Comparte la dirección solo con gente de confianza y haz un respaldo antes de empezar."
+    "safety": "Comparte la dirección solo con gente de confianza y haz un respaldo antes de empezar.",
+    "risk": {
+      "title": "Cuidado: pueden entrar desconocidos",
+      "open": "Cualquiera que encuentre la dirección puede entrar. Hay programas que buscan servidores abiertos todo el día.",
+      "fake": "Las cuentas no se verifican, así que alguien puede entrar con tu nombre y mandar como administrador.",
+      "fix": "Lo más seguro es cancelar y activar esto en Ajustes: {list}.",
+      "go": "Continuar así"
+    }
   },
   "installer": {
     "doneTitle": "Tu granja está lista",

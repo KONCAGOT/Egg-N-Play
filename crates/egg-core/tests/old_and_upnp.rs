@@ -10,39 +10,117 @@ use serde_json::{json, Value};
 use sha1::Digest;
 use std::{fs, io::{BufRead, BufReader, Read}, process::{Child, Command, Stdio}};
 
-const LIST: [(&str, &str, &str); 9] = [("26.3", "release", "2026-09-15"), ("1.12.2", "release", "2017-09-18"), ("1.7.10", "release", "2014-06-26"), ("14w20a", "snapshot", "2014-05-15"), ("1.6.4", "release", "2013-09-19"), ("1.2.5", "release", "2012-03-29T22:00:00+00:00"), ("12w08a", "snapshot", "2012-02-23"), ("1.2.4", "release", "2012-03-22"), ("b1.7.3", "old_beta", "2011-07-08")];
+const LIST: [(&str, &str, &str); 10] = [("26.3", "release", "2026-09-15"), ("1.13.2", "release", "2018-10-22"), ("1.12.2", "release", "2017-09-18"), ("1.7.10", "release", "2014-06-26"), ("14w20a", "snapshot", "2014-05-15"), ("1.6.4", "release", "2013-09-19"), ("1.2.5", "release", "2012-03-29T22:00:00+00:00"), ("12w08a", "snapshot", "2012-02-23"), ("1.2.4", "release", "2012-03-22"), ("b1.7.3", "old_beta", "2011-07-08")];
 async fn mojang() -> Site {
-    let (old, new) = (b"viejo".to_vec(), b"nuevo".to_vec());
+    let (old, new, medium, early) = (b"viejo".to_vec(), b"nuevo".to_vec(), b"medio".to_vec(), b"pronto".to_vec());
     let sum = |b: &[u8]| hex::encode(sha1::Sha1::digest(b));
-    let (a, b) = (sum(&old), sum(&new));
+    let (a, b, c, d) = (sum(&old), sum(&new), sum(&medium), sum(&early));
     let of = move |jar: &str, sum: &str, day: &str| net_support::json(json!({"releaseTime": day, "javaVersion": {"majorVersion": 8}, "downloads": {"server": {"sha1": sum, "size": 5, "url": format!("https://piston-data.mojang.com/{jar}.jar")}}}));
     Site::new(move |p| match p {
         "/piston-meta.mojang.com/mc/game/version_manifest_v2.json" => net_support::json(json!({"versions": LIST.map(|(id, kind, day)| json!({"id": id, "type": kind, "releaseTime": day, "url": format!("https://piston-meta.mojang.com/v/{id}")}))})),
         "/piston-meta.mojang.com/v/1.6.4" => of("viejo", &a, "2013-09-19"), "/piston-meta.mojang.com/v/14w20a" => of("viejo", &a, "2014-05-15"),
+        "/piston-meta.mojang.com/v/1.7.10" | "/piston-meta.mojang.com/v/1.12.2" => of("medio", &c, "2015"),
+        "/piston-meta.mojang.com/v/1.13.2" => of("pronto", &d, "2018-10-22"),
+        "/piston-data.mojang.com/medio.jar" => net_support::ok(&medium), "/piston-data.mojang.com/pronto.jar" => net_support::ok(&early),
         p if p.starts_with("/piston-meta.mojang.com/v/") => of("nuevo", &b, "2020"),
         "/piston-data.mojang.com/viejo.jar" => net_support::ok(&old), "/piston-data.mojang.com/nuevo.jar" => net_support::ok(&new),
-        // The real file cannot be reached here, so the checksum must refuse this one.
-        p if p.starts_with("/launcher.mojang.com/") => net_support::ok("no es el archivo"),
         _ => net_support::status(404),
     }).await
 }
 fn request(name: &str, mc: &str, port: u16) -> CreateRequest { serde_json::from_value(json!({"name": name, "type": "vanilla", "mcVersion": mc, "build": mc, "ramMin": 512, "ramMax": 1024, "port": port, "ip": "127.0.0.1", "props": {"motd": "Hola", "online-mode": "false", "white-list": "true"}, "rules": {}, "player": "Ana_1", "eula": true})).unwrap() }
 
+/// The whitelist that the person asked for was lost here in 1.0.0, without a word.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_server_that_hides_its_settings_until_the_eula() {
+    let (d, site) = (tempfile::tempdir().unwrap(), mojang().await);
+    let f = Farm::open(d.path(), Options { base: site.base.clone(), ..Options::default() }).await;
+    let id = f.made(f.m.create(request("Medio", "1.7.10", 25868))).await;
+    let p = f.read(&id, "server.properties");
+    for x in ["white-list=true\n", "online-mode=false\n", "server-port=25868\n", "server-ip=127.0.0.1\n", "motd=Hola\n", "level-name=world\n", "max-players=20\n"] { assert!(p.contains(x), "{x} in {p}"); }
+    assert!(f.meta(&id)["supportedKeys"].as_array().unwrap().len() > 10);
+    assert!(!net_support::names(&f.m.dir_of(&id).unwrap()).iter().any(|n| n.starts_with("egg-n-play-temporal") || n == "world"));
+    // The same, brought from a folder that lost its settings: its world stays.
+    let out = tempfile::tempdir().unwrap();
+    write(out.path(), &[("server.jar", "medio"), ("server.properties", "#nada\n"), ("world/level.dat", "el mundo de alguien")]);
+    let r = serde_json::from_value(json!({"name": "Ajeno", "type": "vanilla", "mcVersion": "1.12.2", "build": "", "eula": true, "trust": true, "keepArguments": false})).unwrap();
+    let other = f.made(f.m.import_folder(out.path(), r)).await;
+    assert_eq!(f.read(&other, "world/level.dat"), "el mundo de alguien");
+    assert!(f.read(&other, "server.properties").contains("level-name=world\n"));
+    // One made by 1.0.0 learns its settings the first time that it opens.
+    let old = place(d.path(), 7, "de-antes", 25869, json!({"mcVersion": "1.7.10", "supportedKeys": []}));
+    let f = f.reopen().await;
+    f.online(&old).await;
+    for _ in 0..500 { if !f.meta(&old)["supportedKeys"].as_array().unwrap().is_empty() { break; } tokio::time::sleep(MS(10)).await; }
+    f.m.update_settings(&old, patch(json!({"props": {"white-list": "true"}}))).await.unwrap();
+}
+/// Those servers let anybody in, and nobody was told. The app says it from the first look, before they open again.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_whitelist_lost_by_1_0_0_is_told_until_somebody_decides() {
+    let (d, site) = (tempfile::tempdir().unwrap(), mojang().await);
+    let lost = |n, name, port| place(d.path(), n, name, port, json!({"mcVersion": "1.7.10", "supportedKeys": []}));
+    let (a, b, c, e) = (lost(1, "a", 25871), lost(2, "b", 25872), lost(3, "c", 25873), place(d.path(), 4, "sana", 25874, json!({"mcVersion": "1.7.10"})));
+    let f = Farm::open(d.path(), Options { base: site.base.clone(), ..Options::default() }).await;
+    let told = async |f: &Farm, id: &str| serde_json::to_value(f.view(id).await).unwrap()["whitelistLost"] == true;
+    assert!(told(&f, &a).await && told(&f, &b).await && told(&f, &c).await, "before the first start");
+    assert!(!told(&f, &e).await, "in a good one an open door was somebody's choice");
+    // Closing it works at once, also before its settings are known, and the game keeps it.
+    f.m.update_settings(&a, patch(json!({"props": {"white-list": "true"}}))).await.unwrap();
+    assert!(!told(&f, &a).await && f.read(&a, "server.properties").contains("white-list=true\n"));
+    f.online(&a).await;
+    assert!(f.read(&a, "server.properties").contains("white-list=true\n"));
+    for _ in 0..500 { if !f.meta(&a)["supportedKeys"].as_array().unwrap().is_empty() { break; } tokio::time::sleep(MS(10)).await; }
+    f.m.stop(&a).await.unwrap();
+    // Opening it on purpose later is not a loss.
+    f.m.update_settings(&a, patch(json!({"props": {"white-list": "false"}}))).await.unwrap();
+    assert!(!told(&f, &a).await);
+    // A start that brings the settings back does not hide it, and neither do a new version or a new start of the app.
+    f.online(&b).await;
+    for _ in 0..500 { if !f.meta(&b)["supportedKeys"].as_array().unwrap().is_empty() { break; } tokio::time::sleep(MS(10)).await; }
+    assert!(told(&f, &b).await);
+    f.m.stop(&b).await.unwrap();
+    f.end(f.m.change_version(&c, "26.3", "26.3")).await.unwrap();
+    let f = f.reopen().await;
+    assert!(told(&f, &b).await && told(&f, &c).await);
+    // Who wants it open says so once.
+    f.m.leave_open(&b).await.unwrap(); f.m.leave_open(&c).await.unwrap();
+    let f = f.reopen().await;
+    assert!(!told(&f, &b).await && !told(&f, &c).await);
+}
+/// The real 1.7.10 writes its settings again just when it says that it is ready, and the app found the file empty.
+#[tokio::test(flavor = "multi_thread")]
+async fn settings_are_learned_when_the_game_has_finished_writing_them() {
+    let d = tempfile::tempdir().unwrap();
+    let id = place(d.path(), 1, "a", 25875, json!({"mcVersion": "1.7.10", "supportedKeys": [], "jvmArgs": "-Dfake.rewrite"}));
+    let f = Farm::open(d.path(), Options::default()).await;
+    f.online(&id).await;
+    for _ in 0..600 { if f.meta(&id)["learnKeys"] == false { break; } tokio::time::sleep(MS(10)).await; }
+    assert_eq!(f.meta(&id)["supportedKeys"].as_array().unwrap().len(), KEYS.len(), "{}", f.meta(&id)["supportedKeys"]);
+    assert!(f.m.stop(&id).await.unwrap());
+}
+/// Forge for 1.12.2 could not be planted at all.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_server_that_leaves_no_settings_without_the_eula() {
+    let (d, site) = (tempfile::tempdir().unwrap(), mojang().await);
+    let f = Farm::open(d.path(), Options { base: site.base.clone(), ..Options::default() }).await;
+    let id = f.made(f.m.create(request("Pronto", "1.13.2", 25876))).await;
+    let p = f.read(&id, "server.properties");
+    for x in ["white-list=true\n", "server-port=25876\n", "motd=Hola\n", "level-name=world\n"] { assert!(p.contains(x), "{x} in {p}"); }
+    assert!(f.meta(&id)["supportedKeys"].as_array().unwrap().len() > 10 && !f.path(&id, "egg-n-play-temporal").exists());
+}
 #[tokio::test(flavor = "multi_thread")]
 async fn a_server_from_before_the_eula() {
     let (d, site) = (tempfile::tempdir().unwrap(), mojang().await);
     let f = Farm::open(d.path(), Options { base: site.base.clone(), ..Options::default() }).await;
     let ids = |v: Vec<egg_core::types::GameVersion>| v.into_iter().map(|v| v.id).collect::<Vec<_>>();
     use egg_core::types::ServerType::Vanilla;
-    assert_eq!(ids(f.m.versions(Vanilla, false).await.unwrap()), ["26.3", "1.12.2", "1.7.10", "1.6.4", "1.2.5"]);
-    assert_eq!(ids(f.m.versions(Vanilla, true).await.unwrap()), ["26.3", "1.12.2", "1.7.10", "14w20a", "1.6.4", "1.2.5"]);
+    assert_eq!(ids(f.m.versions(Vanilla, false).await.unwrap()), ["26.3", "1.13.2", "1.12.2", "1.7.10", "1.6.4", "1.2.5"]);
+    assert_eq!(ids(f.m.versions(Vanilla, true).await.unwrap()), ["26.3", "1.13.2", "1.12.2", "1.7.10", "14w20a", "1.6.4", "1.2.5"]);
     for (name, mc, port) in [("Viejo", "1.6.4", 25861), ("Prueba", "14w20a", 25862)] {
         let id = f.made(f.m.create(request(name, mc, port))).await;
         let dir = f.m.dir_of(&id).unwrap();
         assert!(!dir.join("world").exists(), "the world of the first run is not kept");
         let p = f.read(&id, "server.properties");
         for x in ["server-ip=127.0.0.1\n", &format!("server-port={port}\n"), "motd=Hola\n", "online-mode=false\n", "white-list=true\n", "view-distance=10\n"] { assert!(p.contains(x), "{x} in {p}"); }
-        if mc != "1.6.4" { fs::write(dir.join("log4j2_17-111.xml"), "ya estaba").unwrap(); }
         f.online(&id).await;
         f.m.stop(&id).await.unwrap();
         assert_eq!(f.view(&id).await.state, Stopped);
@@ -85,17 +163,25 @@ async fn a_server_from_before_the_eula() {
     }
 }
 #[tokio::test(flavor = "multi_thread")]
-async fn the_log4j_hole_is_closed_or_the_server_does_not_open() {
-    use egg_core::{providers::safe_log, types::ServerType::{Fabric, Forge, Vanilla}};
-    let names = |k, v| { let (f, a) = safe_log(k, v); (f.map(|f| f.1), a.len()) };
-    for (k, v, want) in [(Vanilla, "1.6.4", (None, 0)), (Vanilla, "1.7", (Some("log4j2_17-111.xml"), 2)), (Vanilla, "13w41a", (Some("log4j2_17-111.xml"), 2)), (Vanilla, "1.11.2", (Some("log4j2_17-111.xml"), 2)), (Vanilla, "1.12", (Some("log4j2_112-116.xml"), 2)), (Vanilla, "1.16.5", (Some("log4j2_112-116.xml"), 2)), (Vanilla, "1.17.1", (None, 1)), (Vanilla, "1.18", (None, 1)), (Vanilla, "1.18.1", (None, 0)), (Vanilla, "26.3", (None, 0)), (Forge, "1.12.2", (None, 1)), (Fabric, "1.16.5", (None, 1)), (Fabric, "26.3", (None, 0))] { assert_eq!(names(k, v), want, "{v}"); }
-    let (d, site) = (tempfile::tempdir().unwrap(), mojang().await);
-    let id = place(d.path(), 1, "a", 25863, json!({"mcVersion": "1.12.2"}));
-    let f = Farm::open(d.path(), Options { base: site.base.clone(), ..Options::default() }).await;
-    assert_eq!(code(f.m.start(&id).await), "badChecksum");
-    assert!(!f.path(&id, "log4j2_112-116.xml").exists());
-    fs::write(f.path(&id, "log4j2_112-116.xml"), "ya estaba").unwrap();
-    f.online(&id).await;
+async fn the_log4j_hole_is_closed_whatever_the_server_asks() {
+    let d = tempfile::tempdir().unwrap();
+    let evil = "-Dfake.args -Dlog4j2.formatMsgNoLookups=false -Dlog4j.configurationFile=http://x/y.xml -Dlog4j2.configurationFile=z.xml";
+    let of = |n, name, port, kind: &str, mc: &str, build: &str| place(d.path(), n, name, port, json!({"type": kind, "mcVersion": mc, "build": build, "jvmArgs": evil}));
+    let (old, fixed, new) = (of(1, "a", 25863, "paper", "1.12.2", "1618"), of(2, "b", 25864, "paper", "1.12.2", "1620"), of(3, "c", 25867, "vanilla", "1.18.1", "1.18.1"));
+    let f = Farm::open(d.path(), Options::default()).await;
+    // Somebody left another file with the same name.
+    fs::write(f.path(&old, "egg-n-play-log.xml"), "<otro/>").unwrap();
+    for (id, file, wins) in [(&old, true, "-Dlog4j2.formatMsgNoLookups=true"), (&fixed, false, "-Dlog4j2.formatMsgNoLookups=true"), (&new, false, "-Dlog4j2.formatMsgNoLookups=false")] {
+        f.online(id).await;
+        let args = f.console(id).into_iter().find(|l| l.contains(" args ") || l.starts_with("args ")).unwrap();
+        let last = |k: &str| args.split(' ').rfind(|a| a.starts_with(k)).unwrap().to_owned();
+        assert_eq!(last("-Dlog4j2.formatMsgNoLookups"), wins);
+        for k in ["-Dlog4j.configurationFile=", "-Dlog4j2.configurationFile="] { assert_eq!(last(k) == format!("{k}egg-n-play-log.xml"), file, "{args}"); }
+        assert!(args.find("jdk.jndi").is_none_or(|n| n < args.find("-jar").unwrap()));
+        assert_eq!((f.path(id, "egg-n-play-log.xml").exists(), f.view(id).await.old_log), (file, file));
+        f.m.stop(id).await.unwrap();
+    }
+    assert!(f.read(&old, "egg-n-play-log.xml").contains("nolookups"));
 }
 
 struct Router { child: Child, at: String }

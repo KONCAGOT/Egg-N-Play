@@ -4,6 +4,7 @@ import { api, copy, ok, on, plainOf, play, route, run, setRoute, taskDone, tr, u
 import { Button, Chick, Confirm, Crop, Facts, Field, Meter, Modal, Panel, Slider, Sprite, Toggle } from './ui';
 import { Problem, RamFields, VersionPicker } from './wizard';
 import { StateTag, usePower } from './power';
+import { risksOf, useModNotice, useRisk } from './risk';
 import { compareVersions, isRelease } from '../core/mcversion';
 import type { ConsoleLine, Hit, ModInfo, PlayerList, ServerSettings, ServerView, SettingsPatch } from '../shared/api';
 
@@ -20,10 +21,16 @@ export function ServerPage(p: { v: ServerView; back: () => void; open: (id: stri
   return <main><div class="server">
     <Panel class="srv"><div class="srv-head"><span class="pot"><Crop state={v.state} crop={v.crop} /></span><div class="title"><div class="name"><h1 title={v.name}>{v.name}</h1><button type="button" class="pencil" title={tr.more.rename} aria-label={tr.more.rename} onClick={() => setName(true)}><Pencil /></button></div><span>{tr.typeName[v.type]} {v.mcVersion}</span></div><StateTag v={v} />
       <div class="row">{live(v) ? <><Button kind="stop" disabled={v.state === 'stopping'} onClick={() => act.stop(v)}>{tr.actions.stop}</Button><Button disabled={v.state !== 'online'} onClick={() => act.restart(v)}>{tr.actions.restart}</Button><Button small onClick={() => act.force(v)}>{tr.actions.force}</Button></> : <Button kind="go" disabled={v.busy} onClick={() => act.start(v)}>{tr.actions.start}</Button>}</div></div></Panel>
+    {v.whitelistLost && <WhitelistLost v={v} />}
     <div class="tabs" role="tablist">{tabs.map(([k, n]) => <button type="button" role="tab" aria-selected={k === tab} key={k} class={`sign ${k === tab ? 'on' : ''}`} onClick={() => { if (k !== tab) { play('tab'); guard(() => { setDirty(false); setTab(k); }); } }}>{n}</button>)}</div>
     <div class="tab-body">{tab === 'console' ? <Console v={v} restart={() => act.restart(v)} guide={p.guide} /> : tab === 'settings' ? <Settings v={v} setDirty={setDirty} restart={() => act.restart(v)} /> : tab === 'mods' ? <Mods v={v} /> : tab === 'players' ? <Players v={v} /> : tab === 'worlds' ? <Worlds v={v} /> : tab === 'backups' ? <Backups v={v} /> : <More v={v} open={p.open} back={p.back} />}</div>
     {dialogs}{name && <Rename v={v} onClose={() => setName(false)} />}{leave && <Confirm title={tr.settings.unsaved} body="" action={tr.common.discard} danger onClose={() => setLeave(null)} onYes={() => { setDirty(false); leave(); }} />}
   </div></main>;
+}
+/** Stays until the person closes the door or says that it is fine open. */
+function WhitelistLost({ v }: { v: ServerView }) {
+  const t = tr.players.lost, close = () => void run(async () => { await api.updateSettings(v.id, { props: { 'white-list': 'true' } }); ok(tr.common.saved, live(v) ? tr.actions.willApply : undefined); });
+  return <div class="trouble lost" role="alert"><b>{t.title}</b><p>{t.body}</p><div class="row"><Button small kind="go" onClick={close}>{t.on}</Button><Button small onClick={() => void run(() => api.leaveOpen(v.id))}>{t.keep}</Button></div></div>;
 }
 /** A pencil of 9 x 9 dots. */
 const Pencil = () => <svg viewBox="0 0 9 9" shape-rendering="crispEdges" aria-hidden="true"><path fill="var(--ink)" d="M6 0h1v1h1v1h1v1h-1v1h-1v1h-1v1h-1v1h-1v1h-1v1h-3v-3h1v-1h1v-1h1v-1h1v-1h1v-1h1z" /><path fill="var(--gold)" d="M5 2h1v1h1v1h-1v1h-1v1h-1v1h-1v-1h-1v-1h1v-1h1v-1h1z" /><path fill="#e98f8f" d="M6 1h1v1h1v1h-1v-1h-1z" /></svg>;
@@ -61,7 +68,7 @@ function Console({ v, restart, guide }: { v: ServerView; restart: () => void; gu
   const mark = (t: string) => { if (!needle) return t; const i = t.toLowerCase().indexOf(needle); return i < 0 ? t : <>{t.slice(0, i)}<mark>{t.slice(i, i + needle.length)}</mark>{t.slice(i + needle.length)}</>; };
   return <Panel>
     {live(v) && <div class="live"><Meter label={tr.live.cpu} value={v.stats.cpu / 100} text={`${Math.round(v.stats.cpu)}%`} /><Meter label={tr.live.ram} value={v.stats.ram / (v.ramMax * 1024 ** 2 * 1.2)} text={tr.size(v.stats.ram)} /><span class="stat">{tr.live.uptime}<b>{tr.uptime(v.stats.uptime)}</b></span><span class="stat">{tr.live.players}<b>{v.stats.players.length}/{v.maxPlayers}</b></span>{v.stats.tps !== null && <span class="stat" title={tr.live.tpsHint}>{tr.live.tps}<b>{tr.tps(v.stats.tps)}</b></span>}</div>}
-    <RestartNote v={v} restart={restart} /><Trouble v={v} />{v.state === 'online' && <Lan v={v} guide={guide} />}
+    <RestartNote v={v} restart={restart} /><Trouble v={v} />{v.oldLog && !live(v) && <p class="warnline">{tr.wizard.oldLog}</p>}{v.state === 'online' && <Lan v={v} guide={guide} />}
     <div class="log-tools"><input value={q} aria-label={tr.console.search} placeholder={tr.console.search} onInput={(e) => setQ(e.currentTarget.value)} /><select style={{ width: '190px', flex: 'none' }} aria-label={tr.console.all} value={flt} onChange={(e) => setFlt(e.currentTarget.value as typeof flt)}>{(['all', 'warn', 'error', 'cmd'] as const).map((k) => <option key={k} value={k}>{tr.console[k]}</option>)}</select></div>
     <div class="log-wrap"><div class="log" ref={box} tabIndex={0} aria-label={tr.tabs.console} onScroll={(e) => { const d = e.currentTarget; setFollow(d.scrollHeight - d.scrollTop - d.clientHeight < 40); }}>{shown.length ? shown.map((l) => <div key={l.n} class={l.level}>{mark(l.text) || ' '}</div>) : <span class="log-empty">{lines.length ? tr.console.noMatch : tr.console.empty}</span>}</div>{!follow && <Button small kind="gold" onClick={() => setFollow(true)}>{tr.console.follow}</Button>}</div>
     <form class="cmdline" onSubmit={sendIt}><input value={cmd} disabled={!live(v)} aria-label={tr.console.placeholder} placeholder={live(v) ? tr.console.placeholder : tr.console.offline} onInput={(e) => setCmd(e.currentTarget.value)} onKeyDown={keys} /><Button type="submit" disabled={!live(v) || !cmd.trim()} onClick={() => undefined}>{tr.console.send}</Button></form>
@@ -71,7 +78,7 @@ function Console({ v, restart, guide }: { v: ServerView; restart: () => void; gu
 // ---- Settings ----
 type Draft = Omit<ServerSettings, 'supported' | 'pendingKeys' | 'restartNeeded' | 'ruleKeys'>;
 function Settings({ v, setDirty, restart }: { v: ServerView; setDirty: (d: boolean) => void; restart: () => void }) {
-  const st = useAsync(() => api.settings(v.id), [v.id, v.state === 'online', v.name]), [d, setD] = useState<Draft | null>(null), [err, setErr] = useState<unknown>(null), [raw, setRaw] = useState<string | null>(null), [manual, setManual] = useState(false);
+  const st = useAsync(() => api.settings(v.id), [v.id, v.state === 'online', v.name]), [d, setD] = useState<Draft | null>(null), [err, setErr] = useState<unknown>(null), [raw, setRaw] = useState<string | null>(null), [manual, setManual] = useState(false), [beforeRisk, riskAsk] = useRisk();
   const addr = useAsync(() => api.addresses(), [v.id]), base = st.data;
   const changed = !!d && !!base && JSON.stringify(d) !== JSON.stringify(pickDraft(base));
   useEffect(() => { if (base && !changed) setD(pickDraft(base)); }, [base]);
@@ -92,6 +99,9 @@ function Settings({ v, setDirty, restart }: { v: ServerView; setDirty: (d: boole
     for (const [k, x] of Object.entries(P)) if (x !== b.props[k]) p.props![k] = x;
     try { await api.updateSettings(v.id, p); setErr(null); setManual(false); setD(null); st.reload(); ok(tr.common.saved); } catch (e) { setErr(e); }
   };
+  // Only when this very change lets strangers in, and friends come from the internet.
+  const reach = v.upnp || !!v.publicAddress;
+  const guarded = (next: Record<string, string>, then: () => void) => { const now = risksOf(base.props), worse = risksOf(next).some((k) => !now.includes(k)); if (reach && worse) beforeRisk(next, then); else then(); };
   const vd = +P['view-distance'] || 10, sd = has('simulation-distance') ? +P['simulation-distance'] || 10 : vd, load = ((2 * vd + 1) ** 2 + 2 * (2 * sd + 1) ** 2) * Math.max(1, Math.min(10, +P['max-players'] || 10) / 5), lv = load < 2600 ? 'light' : load < 5200 ? 'medium' : 'heavy';
   const known = ip === '' || ip === '127.0.0.1' || addr.data?.some((a) => a.address === ip), ipSel = manual || !known ? '?' : ip, e = err ? tr.error(plainOf(err)) : null;
   const rule = (k: 'pvp' | 'commandBlocks', prop: string) => base.ruleKeys.includes(k) && <Toggle label={tr.prop(prop)} hint={tr.hint(prop)} value={d.rules[k] ?? true} onChange={(x) => setD({ ...d, rules: { ...d.rules, [k]: x } })} />;
@@ -109,8 +119,8 @@ function Settings({ v, setDirty, restart }: { v: ServerView; setDirty: (d: boole
     <section class="span"><h3>{tr.settings.advanced}</h3><Toggle label={tr.settings.aikar} hint={tr.settings.aikarHint} value={d.aikar} onChange={(x) => setD({ ...d, aikar: x })} /><Field label={tr.settings.jvm} hint={tr.settings.jvmHint}>{(id) => <input id={id} style={{ fontFamily: 'Mono', fontSize: '15px' }} value={d.jvmArgs} spellcheck={false} onInput={(x) => setD({ ...d, jvmArgs: x.currentTarget.value })} />}</Field><div class="row"><Button small disabled={live(v)} onClick={() => void run(async () => setRaw(await api.rawProps(v.id)))}>{tr.settings.raw}</Button><small>{live(v) ? tr.settings.rawRunning : tr.settings.rawHint}</small></div></section>
   </div></div>
     {e && <div class="trouble" role="alert"><b>{e.what}</b><p>{e.why} {e.next}</p></div>}
-    <div class="savebar"><span>{changed ? tr.settings.unsaved : ''}</span><Button disabled={!changed} onClick={() => { setD(pickDraft(base)); setErr(null); setManual(false); }}>{tr.common.discard}</Button><Button kind="go" disabled={!changed} onClick={() => void save()}>{tr.common.save}</Button></div>
-    {raw !== null && <Modal wide title="server.properties" onClose={() => setRaw(null)} footer={<><Button onClick={() => setRaw(null)}>{tr.common.cancel}</Button><Button kind="go" onClick={() => void run(async () => { await api.saveRawProps(v.id, raw); setRaw(null); setD(null); st.reload(); ok(tr.common.saved); })}>{tr.common.save}</Button></>}><textarea rows={20} spellcheck={false} aria-label="server.properties" value={raw} onInput={(x) => setRaw(x.currentTarget.value)} /></Modal>}
+    <div class="savebar"><span>{changed ? tr.settings.unsaved : ''}</span><Button disabled={!changed} onClick={() => { setD(pickDraft(base)); setErr(null); setManual(false); }}>{tr.common.discard}</Button><Button kind="go" disabled={!changed} onClick={() => guarded(P, () => void save())}>{tr.common.save}</Button></div>
+    {raw !== null && <Modal wide title="server.properties" onClose={() => setRaw(null)} footer={<><Button onClick={() => setRaw(null)}>{tr.common.cancel}</Button><Button kind="go" onClick={() => guarded(Object.fromEntries([...raw.matchAll(/^\s*(white-list|online-mode)\s*[=:]\s*(\S*)/gm)].map((m) => [m[1], String(m[2].toLowerCase() === 'true')])), () => void run(async () => { await api.saveRawProps(v.id, raw); setRaw(null); setD(null); st.reload(); ok(tr.common.saved); }))}>{tr.common.save}</Button></>}><textarea rows={20} spellcheck={false} aria-label="server.properties" value={raw} onInput={(x) => setRaw(x.currentTarget.value)} /></Modal>}{riskAsk}
   </Panel>;
 }
 const pickDraft = (s: ServerSettings): Draft => ({ name: s.name, ramMin: s.ramMin, ramMax: s.ramMax, jvmArgs: s.jvmArgs, aikar: s.aikar, autoRestart: s.autoRestart, backup: s.backup, rules: s.rules, props: Object.fromEntries(Object.entries(s.props).filter(([k]) => s.supported.includes(k) && k in tr.propNames)) });
@@ -122,27 +132,28 @@ function Mods({ v }: { v: ServerView }) {
   const word = modsWord(v), isMod = v.type !== 'paper' && v.type !== 'purpur', m = useAsync(() => api.mods(v.id), [v.id, v.busy, v.state]), [over, setOver] = useState(false), [find, setFind] = useState(false), [del, setDel] = useState<ModInfo | null>(null), running = live(v);
   const added = (l: ModInfo[]) => { if (!l.length) return; m.reload(); ok(tr.plural(tr.mods.added, l.length), running ? tr.mods.nextStart : undefined); };
   const box = useRef<HTMLDivElement>(null), latest = useRef(added); latest.current = added;
+  const [beforeMod, notice] = useModNotice(), ask = useRef(beforeMod); ask.current = beforeMod;
   // The system tells where files are dragged. Their paths arrive only when they are dropped.
   useEffect(() => on('drag', (d) => {
     const r = box.current?.getBoundingClientRect(), here = !!r && d.kind !== 'leave' && d.x >= r.left && d.x <= r.right && d.y >= r.top && d.y <= r.bottom;
-    setOver(here && d.kind === 'over'); if (here && d.kind === 'drop' && d.files.length) void run(async () => latest.current(await api.addMods(v.id, d.files)));
+    setOver(here && d.kind === 'over'); if (here && d.kind === 'drop' && d.files.length) ask.current(() => void run(async () => latest.current(await api.addMods(v.id, d.files))));
   }), [v.id]);
   return <Panel title={find ? tr.mods.find : word} right={<div class="row"><Button small kind={find ? 'plain' : 'gold'} onClick={() => { setFind(!find); m.reload(); }}>{find ? tr.mods.mine : tr.mods.find}</Button></div>}>
     {find ? <ModSearch v={v} /> : <div class="scroll" ref={box}>
-      <div class={`drop ${over ? 'over' : ''}`}><span>{tr.mods.drop}</span><Button small onClick={() => void run(async () => added(await api.pickMods(v.id)))}>{tr.mods.pick}</Button></div>
+      <div class={`drop ${over ? 'over' : ''}`}><span>{tr.mods.drop}</span><Button small onClick={() => beforeMod(() => void run(async () => added(await api.pickMods(v.id))))}>{tr.mods.pick}</Button></div>
       <div style={{ marginBottom: '10px' }}>{isMod && <small>{tr.mods.clients}</small>}{running && <small>{tr.mods.stopped}</small>}</div>
       {m.data && !m.data.length && <p class="none">{tr.mods.none}</p>}
       <div class="slots">{m.data?.map((x) => <div class={`slot ${x.enabled ? '' : 'off'}`} key={x.file}><Jar seed={x.id || x.name} /><div class="txt"><b title={x.file}>{x.name}</b><Facts of={[x.version || tr.mods.versionUnknown, !x.enabled && tr.mods.disabled]} /></div>{x.warning && <span class="warn">{tr.mods.warnings[x.warning]}{x.warning === 'wrongVersion' && x.range ? ` (${x.range})` : ''}</span>}<div class="row"><Button small disabled={running} title={running ? tr.mods.stopped : undefined} onClick={() => void run(async () => { await api.setModEnabled(v.id, x.file, !x.enabled); m.reload(); })}>{x.enabled ? tr.mods.disable : tr.mods.enable}</Button><Button small disabled={running} title={running ? tr.mods.stopped : undefined} onClick={() => setDel(x)}>{tr.common.del}</Button></div></div>)}</div></div>}
-    {del && <Confirm title={tr.fill(tr.mods.delTitle, { name: del.name })} body={tr.mods.delBody} action={tr.common.del} danger onClose={() => setDel(null)} onYes={() => void run(async () => { await api.deleteMod(v.id, del.file); m.reload(); })} />}
+    {notice}{del && <Confirm title={tr.fill(tr.mods.delTitle, { name: del.name })} body={tr.mods.delBody} action={tr.common.del} danger onClose={() => setDel(null)} onYes={() => void run(async () => { await api.deleteMod(v.id, del.file); m.reload(); })} />}
   </Panel>;
 }
 function ModSearch({ v }: { v: ServerView }) {
-  const [q, setQ] = useState(''), [go, setGo] = useState(''), [hits, setHits] = useState<Hit[]>([]), [total, setTotal] = useState(-1), [inst, setInst] = useState<string[]>([]), [err, setErr] = useState<unknown>(null), [n, setN] = useState(0), turn = useRef(0);
+  const [q, setQ] = useState(''), [go, setGo] = useState(''), [hits, setHits] = useState<Hit[]>([]), [total, setTotal] = useState(-1), [inst, setInst] = useState<string[]>([]), [err, setErr] = useState<unknown>(null), [n, setN] = useState(0), turn = useRef(0), [beforeMod, notice] = useModNotice();
   useEffect(() => { const t = setTimeout(() => setGo(q), 350); return () => clearTimeout(t); }, [q]);
   const load = async (off: number) => { const my = ++turn.current; setErr(null); try { const r = await api.searchMods(v.id, go, off); if (my !== turn.current) return; setHits((h) => (off ? [...h, ...r.hits] : r.hits)); setTotal(r.total); setInst(r.installed); } catch (e) { if (my === turn.current) setErr(e); } };
   useEffect(() => { setTotal(-1); void load(0); }, [go, n]);
   const install = (h: Hit) => void run(async () => { const t = await taskDone(await api.installMod(v.id, h.id)); const l = t.result as string[]; if (l.length) ok(tr.fill(tr.mods.installedList, { list: tr.join(l) }), live(v) ? tr.mods.nextStart : undefined); setInst((await api.searchMods(v.id, go, 0)).installed); });
-  return <><input value={q} aria-label={tr.mods.search} placeholder={tr.mods.search} onInput={(e) => setQ(e.currentTarget.value)} /><small style={{ margin: '8px 0' }}>{tr.mods.english}</small>{err ? <Problem e={err} retry={() => setN(n + 1)} /> : <div class="scroll">{total < 0 && <p>{tr.common.loading}</p>}{total === 0 && <p class="none">{tr.mods.noResults}</p>}<div class="slots">{total >= 0 && hits.map((h) => <div class="slot" key={h.id}>{h.icon ? <img src={h.icon} alt="" loading="lazy" /> : <Jar seed={h.id} />}<div class="txt"><b title={h.title}>{h.title}</b><Facts of={[tr.fill(tr.mods.by, { author: h.author }), tr.fill(tr.mods.downloads, { n: tr.num(h.downloads) })]} /></div><p>{h.description}</p><div class="row">{inst.includes(h.id) ? <Button small disabled>{tr.mods.installed}</Button> : <Button small kind="go" disabled={v.busy} onClick={() => install(h)}>{tr.mods.install}</Button>}</div></div>)}</div>{hits.length < total && <div class="row" style={{ justifyContent: 'center', marginTop: '14px' }}><Button onClick={() => void load(hits.length)}>{tr.mods.more}</Button></div>}</div>}</>;
+  return <>{notice}<input value={q} aria-label={tr.mods.search} placeholder={tr.mods.search} onInput={(e) => setQ(e.currentTarget.value)} /><small style={{ margin: '8px 0' }}>{tr.mods.english}</small>{err ? <Problem e={err} retry={() => setN(n + 1)} /> : <div class="scroll">{total < 0 && <p>{tr.common.loading}</p>}{total === 0 && <p class="none">{tr.mods.noResults}</p>}<div class="slots">{total >= 0 && hits.map((h) => <div class="slot" key={h.id}>{h.icon ? <img src={h.icon} alt="" loading="lazy" /> : <Jar seed={h.id} />}<div class="txt"><b title={h.title}>{h.title}</b><Facts of={[tr.fill(tr.mods.by, { author: h.author }), tr.fill(tr.mods.downloads, { n: tr.num(h.downloads) })]} /></div><p>{h.description}</p><div class="row">{inst.includes(h.id) ? <Button small disabled>{tr.mods.installed}</Button> : <Button small kind="go" disabled={v.busy} onClick={() => beforeMod(() => install(h))}>{tr.mods.install}</Button>}</div></div>)}</div>{hits.length < total && <div class="row" style={{ justifyContent: 'center', marginTop: '14px' }}><Button onClick={() => void load(hits.length)}>{tr.mods.more}</Button></div>}</div>}</>;
 }
 
 // ---- Players ----

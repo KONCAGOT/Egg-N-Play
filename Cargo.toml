@@ -2,7 +2,7 @@
 members = ["crates/egg-core", "src-tauri"]
 resolver = "2"
 [workspace.package]
-version = "1.0.0"
+version = "1.0.1"
 # Where it is published. The notice of new versions needs it, and is off while it is empty.
 repository = "https://github.com/KONCAGOT/egg-n-play"
 edition = "2021"

@@ -25,7 +25,7 @@ async fn java_is_checked_unpacked_and_shared() {
     let tmp = tempfile::tempdir().unwrap();
     let z = zip(&[("jdk-25+1-jre/release", "x"), (&format!("jdk-25+1-jre/bin/{EXE}"), "java")]);
     let sum = sha256(&z);
-    let site = adoptium(z.clone(), |_| reply(assets("bad", "OpenJDK25U-jre.zip"))).await;
+    let site = adoptium(z.clone(), |_| reply(assets(&"b".repeat(64), "OpenJDK25U-jre.zip"))).await;
     let e = manager(tmp.path(), &site).ensure(25, &no_progress(), &CancellationToken::new()).await.unwrap_err();
     assert_eq!((e.code.as_str(), &e.params["file"]), ("badChecksum", &json!("OpenJDK25U-jre.zip")));
     assert_eq!(names(&tmp.path().join("java")), [""; 0]);
@@ -71,9 +71,18 @@ async fn java_from_the_jdk_or_missing() {
     }
     // The zip has no Java inside. Another error than 404 stops at once.
     let tmp = tempfile::tempdir().unwrap();
-    let site = adoptium(zip(&[("a/b", "")]), |_| reply(assets("", "j.zip"))).await;
+    let empty = zip(&[("a/b", "")]);
+    let sum = sha256(&empty);
+    let site = adoptium(empty, move |_| reply(assets(&sum, "j.zip"))).await;
     assert_eq!(manager(tmp.path(), &site).ensure(21, &no_progress(), &CancellationToken::new()).await.unwrap_err().code, "javaMissing");
     assert_eq!(names(&tmp.path().join("java")), [""; 0]);
+    // Without its checksum it is not even downloaded.
+    for sum in ["", "00", "no"] {
+        let tmp = tempfile::tempdir().unwrap();
+        let site = adoptium(z.clone(), move |_| reply(assets(sum, "j.zip"))).await;
+        assert_eq!(manager(tmp.path(), &site).ensure(21, &no_progress(), &CancellationToken::new()).await.unwrap_err().code, "noChecksum", "{sum}");
+        assert_eq!((site.hits("/github.com/j.zip"), names(&tmp.path().join("java")).len()), (0, 0));
+    }
     let site = adoptium(vec![], |_| status(403)).await;
     assert_eq!(manager(tmp.path(), &site).ensure(8, &no_progress(), &CancellationToken::new()).await.unwrap_err().code, "serverAnswer");
     assert_eq!(site.asked.lock().unwrap().len(), 1);
@@ -81,7 +90,7 @@ async fn java_from_the_jdk_or_missing() {
 #[tokio::test]
 async fn java_download_goes_on_without_the_first_caller() {
     let tmp = tempfile::tempdir().unwrap();
-    let site = Site::new(|p| if p.contains("adoptium") { reply(assets("", "j.zip")) } else { Reply::Hang(b"HTTP/1.1 200 OK\r\ncontent-length: 9\r\n\r\nabc".to_vec()) }).await;
+    let site = Site::new(|p| if p.contains("adoptium") { reply(assets(&"0".repeat(64), "j.zip")) } else { Reply::Hang(b"HTTP/1.1 200 OK\r\ncontent-length: 9\r\n\r\nabc".to_vec()) }).await;
     let jm = manager(tmp.path(), &site);
     let (none, first, second) = (no_progress(), CancellationToken::new(), CancellationToken::new());
     assert!(tokio::time::timeout(Duration::from_millis(400), jm.ensure(25, &none, &first)).await.is_err());
@@ -197,6 +206,61 @@ async fn safe_no_installer_without_its_checksum() {
         let ctx = InstallContext { http: &http, dir: &dir, mc: "26.3", build: "26.3.0.1", java: Path::new("never"), signal: &go, on_progress: &p };
         assert!(providers::install(&ctx, ServerType::Neoforge).await.is_err());
         assert_eq!((site.hits(jar), names(&dir).len()), (0, 0));
+    }
+}
+/// Fabric, piece by piece: each file with its checksum, and laid out so that its starter downloads nothing.
+#[tokio::test]
+async fn fabric_is_checked_whole() {
+    const LOADER: &str = "/maven.fabricmc.net/net/fabricmc/fabric-loader/0.19.5/fabric-loader-0.19.5.jar";
+    const NAMES: &str = "/maven.fabricmc.net/net/fabricmc/intermediary/1.16.5/intermediary-1.16.5.jar";
+    const ASM: &str = "/maven.fabricmc.net/org/ow2/asm/asm/9.9/asm-9.9.jar";
+    const GAME: &str = "/piston-data.mojang.com/s.jar";
+    const STARTER: &str = "/maven.fabricmc.net/net/fabricmc/fabric-installer/1.1.1/fabric-installer-1.1.1-server.jar";
+    let loader = zip(&[("META-INF/MANIFEST.MF", "Manifest-Version: 1.0\r\nMain-Class: net.fabricmc.loader.launch.server.FabricServerLauncher\r\n\r\n")]);
+    let starter = zip(&[("META-INF/MANIFEST.MF", "Manifest-Version: 1.0\r\nMain-Class: net.fabricmc.installer.ServerLauncher\r\n\r\n")]);
+    // Each one in turn is not what was promised, and at the end all are.
+    for bad in [LOADER, NAMES, ASM, GAME, STARTER, "a path", "nothing"] {
+        let (loader, starter) = (loader.clone(), starter.clone());
+        let game = { use sha1::Digest; hex::encode(sha1::Sha1::digest(GAME)) };
+        let site = Site::new(move |p| {
+            let real = |p: &str| match p { LOADER => loader.clone(), STARTER => starter.clone(), p => p.as_bytes().to_vec() };
+            if p == bad { return ok("another program"); }
+            if let Some(of) = p.strip_suffix(".sha256") { return if [LOADER, NAMES, STARTER].contains(&of) { ok(sha256(&real(of))) } else { status(404) }; }
+            match p {
+                "/meta.fabricmc.net/v2/versions/installer" => reply(json!([{ "version": "1.1.1", "stable": true }])),
+                "/meta.fabricmc.net/v2/versions/loader/1.16.5/0.19.5/server/json" => reply(json!({ "mainClass": "net.fabricmc.loader.impl.launch.knot.KnotServer", "libraries": [
+                    { "name": if bad == "a path" { "org.ow2.asm:..:9.9" } else { "org.ow2.asm:asm:9.9" }, "url": "https://maven.fabricmc.net/", "sha256": sha256(ASM.as_bytes()), "size": ASM.len() },
+                    { "name": "net.fabricmc:intermediary:1.16.5", "url": "https://maven.fabricmc.net/" }, { "name": "net.fabricmc:fabric-loader:0.19.5", "url": "https://maven.fabricmc.net/" }] })),
+                "/piston-meta.mojang.com/mc/game/version_manifest_v2.json" => reply(json!({ "versions": [{ "id": "1.16.5", "type": "release", "url": "https://piston-meta.mojang.com/v.json" }] })),
+                "/piston-meta.mojang.com/v.json" => reply(json!({ "downloads": { "server": { "sha1": game, "size": GAME.len(), "url": "https://piston-data.mojang.com/s.jar" } } })),
+                LOADER | NAMES | ASM | GAME | STARTER => ok(real(p)),
+                _ => status(404),
+            }
+        }).await;
+        let tmp = tempfile::tempdir().unwrap();
+        let http = Http::new(tmp.path().join("cache"), USER_AGENT).unwrap().with_base(&site.base);
+        let (dir, go, p) = (tmp.path().join("s"), CancellationToken::new(), no_progress());
+        let r = providers::install(&InstallContext { http: &http, dir: &dir, mc: "1.16.5", build: "0.19.5", java: Path::new("never"), signal: &go, on_progress: &p }, ServerType::Fabric).await;
+        if bad != "nothing" {
+            assert_eq!(r.unwrap_err().code, if bad == "a path" { "unexpected" } else { "badChecksum" }, "{bad}");
+            assert!(!dir.join("fabric-server-launch.jar").exists(), "{bad}");
+            continue;
+        }
+        assert_eq!(r.unwrap(), LaunchSpec::Jar { file: "fabric-server-launch.jar".into() });
+        assert_eq!(names(&dir.join(".fabric/server")), ["1.16.5-server.jar", "fabric-loader-server-0.19.5-minecraft-1.16.5.jar"]);
+        let inside = |f: &str, n: &str| { let mut z = ::zip::ZipArchive::new(std::fs::File::open(dir.join(f)).unwrap()).unwrap(); let mut t = String::new(); std::io::Read::read_to_string(&mut z.by_name(n).unwrap(), &mut t).unwrap(); t };
+        assert_eq!(inside("fabric-server-launch.jar", "install.properties"), "fabric-loader-version=0.19.5\ngame-version=1.16.5");
+        assert!(inside("fabric-server-launch.jar", "META-INF/MANIFEST.MF").contains("ServerLauncher"));
+        let launch = ".fabric/server/fabric-loader-server-0.19.5-minecraft-1.16.5.jar";
+        assert_eq!(inside(launch, "fabric-server-launch.properties"), "launch.mainClass=net.fabricmc.loader.impl.launch.knot.KnotServer\n");
+        let m = inside(launch, "META-INF/MANIFEST.MF");
+        assert!(m.split("\r\n").all(|l| l.len() <= 70), "{m}");
+        let m = m.replace("\r\n ", "");
+        assert!(m.contains("Main-Class: net.fabricmc.loader.launch.server.FabricServerLauncher\r\n"));
+        let paths: Vec<&str> = m.lines().find_map(|l| l.strip_prefix("Class-Path: ")).unwrap().split(' ').collect();
+        assert_eq!(paths.len(), 3);
+        for p in paths { assert!(dir.join(".fabric/server").join(p).is_file(), "{p}"); }
+        if let Some(to) = std::env::var_os("EGG_TMP_OUT") { std::fs::rename(&dir, to).unwrap(); }
     }
 }
 #[tokio::test]

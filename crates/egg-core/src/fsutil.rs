@@ -285,6 +285,20 @@ pub async fn zip_dir(root: &Path, zip_path: &Path, skip: Option<Skip>, on_progre
         Ok(fs::metadata(&zip_path).at(&zip_path)?.len())
     }).await
 }
+/// Makes a small jar with these texts, or adds them to one that is already there.
+pub async fn write_jar(path: &Path, add: bool, texts: Vec<(String, String)>) -> Result<()> {
+    let path = path.to_owned();
+    blocking(move || {
+        let broken = |e: zip::result::ZipError| match e { zip::result::ZipError::Io(e) => AppError::io(e, &path), e => AppError::unexpected(e) };
+        let file = fs::OpenOptions::new().read(true).write(true).create(!add).truncate(!add).open(&path).at(&path)?;
+        let mut out = if add { ZipWriter::new_append(file).map_err(broken)? } else { ZipWriter::new(file) };
+        for (name, text) in texts {
+            out.start_file(name, SimpleFileOptions::default().compression_method(CompressionMethod::Deflated)).map_err(broken)?;
+            out.write_all(text.as_bytes()).at(&path)?;
+        }
+        out.finish().map_err(broken).map(drop)
+    }).await
+}
 fn write_zip(root: &Path, tmp: &Path, list: &[WalkEntry], on_progress: &OnProgress, cancel: &CancellationToken) -> Result<()> {
     let broken = |e: zip::result::ZipError| match e { zip::result::ZipError::Io(e) => AppError::io(e, tmp), e => AppError::unexpected(e) };
     let total = list.iter().map(|e| e.size).sum();

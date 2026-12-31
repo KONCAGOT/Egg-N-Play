@@ -1,7 +1,7 @@
 //! Keeps private copies of Eclipse Temurin inside the app's data folder. Never touches the system Java or PATH.
 use crate::error::{AppError, Result};
 use crate::fsutil::{move_dir, read_names, remove_tree, unzip};
-use crate::http::{field, odd, Algorithm, Checksum, Download, Http, FRESH};
+use crate::http::{field, no_checksum, odd, Algorithm, Checksum, Download, Http, FRESH};
 use crate::jsstr::now_ms;
 use crate::types::{CancellationToken, OnProgress};
 use futures_util::future::{BoxFuture, FutureExt, Shared};
@@ -84,8 +84,9 @@ impl Inner {
         done
     }
     async fn unpack(&self, major: u32, package: &Value, zip: &Path, tmp: &Path, on_progress: &OnProgress, signal: &CancellationToken) -> Result<PathBuf> {
-        let sum = Some(field(package, "checksum")).filter(|s| !s.is_empty()).map(|s| Checksum::new(Algorithm::Sha256, s));
-        let o = Download { checksum: sum, size: package.get("size").and_then(Value::as_u64), signal: Some(signal), on_progress: Some(on_progress), stage: "downloadingJava", note: Some(format!("Java {major}")) };
+        // Java is a program that this PC will run, so it is not even downloaded without its checksum.
+        let sum = Some(field(package, "checksum")).filter(|s| s.len() == 64 && s.bytes().all(|b| b.is_ascii_hexdigit())).map(|s| Checksum::new(Algorithm::Sha256, s)).ok_or_else(|| no_checksum(field(package, "link")))?;
+        let o = Download { checksum: Some(sum), size: package.get("size").and_then(Value::as_u64), signal: Some(signal), on_progress: Some(on_progress), stage: "downloadingJava", note: Some(format!("Java {major}")) };
         self.http.download(field(package, "link"), zip, o).await?;
         unzip(zip, tmp, None, "extractingJava", on_progress, signal).await?;
         let top = dir_names(tmp).into_iter().find(|d| tmp.join(d).join("bin").join(EXE).exists()).ok_or_else(|| AppError::new("javaMissing").with("major", major))?;
