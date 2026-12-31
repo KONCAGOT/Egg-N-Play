@@ -108,8 +108,12 @@ mod tests {
         for (p, t) in [(farm.join("servidores/a/server.jar"), "x"), (farm.join("respaldos/b/c.zip"), "x"), (farm.join("mis fotos/1.png"), "foto"), (disk.join("mundo/level.dat"), "mundo")] { std::fs::create_dir_all(p.parent().unwrap()).unwrap(); std::fs::write(p, t).unwrap(); }
         for (from, link) in [(disk.join("mundo"), farm.join("servidores/a/world")), (disk.clone(), farm.join("java"))] {
             #[cfg(unix)] std::os::unix::fs::symlink(&from, &link).unwrap();
-            // What people use for this, and it needs no permission.
-            #[cfg(windows)] assert!(std::process::Command::new("cmd").args(["/c", "mklink", "/J"]).arg(&link).arg(&from).output().unwrap().status.success());
+            // What people use for this, and it needs no permission. It takes a "/" in a path for an option.
+            #[cfg(windows)] {
+                let plain = |p: &Path| p.to_string_lossy().replace('/', "\\");
+                let o = std::process::Command::new("cmd").args(["/c", "mklink", "/J"]).arg(plain(&link)).arg(plain(&from)).output().unwrap();
+                assert!(o.status.success(), "{}", String::from_utf8_lossy(&o.stderr));
+            }
         }
         assert!(remove_farm(&farm).await.is_err() && farm.join("servidores/a").exists(), "without its mark it is not a farm");
         std::fs::write(farm.join(MARK), "").unwrap(); remove_farm(&farm).await.unwrap();
