@@ -1,8 +1,7 @@
 //! Addresses of this PC and free ports.
 use crate::jsstr::js_num_text;
 use serde::Serialize;
-use std::{io::ErrorKind, net::Ipv4Addr};
-use tokio::net::TcpListener;
+use std::{io::ErrorKind, net::{Ipv4Addr, TcpListener}};
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct LocalAddress { pub address: String, pub label: String, #[serde(rename = "virtual")] pub is_virtual: bool }
@@ -80,7 +79,8 @@ pub async fn can_bind(ip: &str, port: u16) -> Bind {
     // One at a time: two of these questions about the same port would find each other, and say that another program has it.
     static ASKING: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
     let _turn = ASKING.lock().await;
-    match TcpListener::bind((if ip.is_empty() { "0.0.0.0" } else { ip }, port)).await {
+    // The plain one of the system: on Windows, the one of tokio may keep the port for a moment after it is closed.
+    match TcpListener::bind((if ip.is_empty() { "0.0.0.0" } else { ip }, port)) {
         Ok(_) => Bind::Ok,
         Err(e) if e.kind() == ErrorKind::AddrNotAvailable => Bind::NotMine,
         Err(_) => Bind::InUse,
@@ -104,7 +104,8 @@ mod tests {
     use super::*;
     #[tokio::test(flavor = "multi_thread")]
     async fn asking_twice_at_once() {
-        let port = std::net::TcpListener::bind("0.0.0.0:0").unwrap().local_addr().unwrap().port();
+        // Below the ports that the system gives to any program, so no other test has it.
+        let port = (21_000..30_000).find(|p| TcpListener::bind(("0.0.0.0", *p)).is_ok()).unwrap();
         let all: Vec<_> = (0..200).map(|_| tokio::spawn(async move { can_bind("", port).await })).collect();
         for a in all { assert_eq!(a.await.unwrap(), Bind::Ok); }
     }
